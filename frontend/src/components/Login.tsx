@@ -8,7 +8,7 @@ const Login = () => {
 
     const handleLogin = async (e: React.FormEvent<HTMLFormElement>): Promise<void> => {
         e.preventDefault();
-        const response = await fetch('/api/auth/login', { // Ensure this URL is correct
+        const response = await fetch('http://localhost:3000/api/auth/login', { // Ensure this URL is correct
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email, password }), // Send email and password
