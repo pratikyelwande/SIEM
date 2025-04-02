@@ -14,7 +14,7 @@ const Signup = () => {
             alert("Passwords do not match!");
             return;
         }
-        const response = await fetch('http://localhost:3000/api/auth/signup', { // Ensure this URL is correct
+        const response = await fetch('/api/auth/signup', { // Ensure this URL is correct
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ name, email, password }),

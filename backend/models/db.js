@@ -3,7 +3,7 @@ const dotenv = require('dotenv');
 
 dotenv.config(); // Load environment variables
 
-const mongoURI = process.env.MONGO_URI; // Ensure this variable is set in your .env file
+const mongoURI = process.env.MONGO_URI; // Ensure this variable is set in .env file
 
 const connectToDatabase = async () => {
     try {

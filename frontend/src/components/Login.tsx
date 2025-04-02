@@ -6,21 +6,21 @@ const Login = () => {
     const [password, setPassword] = useState('');
     const navigate = useNavigate();
 
-    const handleLogin = async (e) => {
+    const handleLogin = async (e: React.FormEvent<HTMLFormElement>): Promise<void> => {
         e.preventDefault();
-        const response = await fetch('/api/auth/login', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email, password }), // Send email instead of username
+        const response = await fetch('/api/auth/login', { // Ensure this URL is correct
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password }), // Send email and password
         });
         if (response.ok) {
-            const data = await response.json();
-            localStorage.setItem('token', data.token); // Store token in local storage
-            navigate('/home'); // Redirect to home after login
+          const data = await response.json();
+          localStorage.setItem('token', data.token); // Store token in local storage
+          navigate('/home'); // Redirect to home after login
         } else {
-            alert('Login failed');
+          alert('Login failed'); // Alert on failure
         }
-    };
+      };
 
     return (
         <div className="flex items-center justify-center min-h-screen bg-gray-900 text-white">
