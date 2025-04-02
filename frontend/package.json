@@ -10,7 +10,11 @@
     "preview": "vite preview"
   },
   "dependencies": {
+<<<<<<< HEAD
     "@tailwindcss/vite": "^4.1.0",
+=======
+    "dotenv": "^16.4.7",
+>>>>>>> ce8880e561177d911a8cd3480707b9cc33a70db0
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-router-dom": "^7.4.1",
