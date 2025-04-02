@@ -1,1 +1,8 @@
 @import "tailwindcss";
+
+body {
+    margin: 0;
+    font-family: 'Inter', sans-serif; /* Ensure you have this font imported */
+    background-color: #1a202c; /* Dark background for the entire app */
+    color: #ffffff; /* Default text color */
+}
