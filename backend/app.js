@@ -6,10 +6,10 @@ const app = express();
 connectToDatabase();
 
 app.get('/', (req, res) => {
-  res.send('Hello, World!');
+  res.send('Backend server is running!');
 });
 
 const PORT = process.env.PORT || 3001;
 app.listen(PORT, () => {
-  console.log(`Server is running on port ${PORT}`);
+  console.log(`Server is running on http://localhost:${PORT}/`);
 });

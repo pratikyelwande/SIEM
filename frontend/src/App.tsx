@@ -1,6 +1,6 @@
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import "./App.css";
-import Home from "./components/Home";
+import HomePage from "./components/HomePage";
 import  LandingPage from "./components/LandingPage";
 
 function App() {
@@ -8,7 +8,7 @@ function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<LandingPage/>}/>
-        <Route path="/home" element={<Home />} />
+        <Route path="/home" element={<HomePage />} />
       </Routes>
       
     </BrowserRouter>
