@@ -9,18 +9,22 @@ const Login = () => {
     const handleLogin = async (e: React.FormEvent<HTMLFormElement>): Promise<void> => {
         e.preventDefault();
         const response = await fetch('http://localhost:3000/api/auth/login', { // Ensure this URL is correct
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, password }), // Send email and password
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, password }), // Send email and password
         });
         if (response.ok) {
-          const data = await response.json();
-          localStorage.setItem('token', data.token); // Store token in local storage
-          navigate('/home'); // Redirect to home after login
+            const data = await response.json();
+            localStorage.setItem('token', data.token); // Store token in local storage
+            navigate('/home'); // Redirect to home after login
         } else {
-          alert('Login failed'); // Alert on failure
+            alert('Login failed'); // Alert on failure
         }
-      };
+    };
+
+    const handleGoogleLogin = () => {
+        window.open('http://localhost:3000/api/auth/google', '_self');
+    };
 
     return (
         <div className="flex items-center justify-center min-h-screen bg-gray-900 text-white">
@@ -54,7 +58,14 @@ const Login = () => {
                         Login
                     </button>
                 </form>
+                <div>
+                    {/* Existing login form */}
+                    <button onClick={handleGoogleLogin} className="w-full bg-red-500 hover:bg-red-600 text-white font-bold py-2 rounded transition duration-200">
+                        Login with Google
+                    </button>
+                </div>
             </div>
+
         </div>
     );
 };

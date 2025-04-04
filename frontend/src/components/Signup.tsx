@@ -1,4 +1,4 @@
-import  { useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 const Signup = () => {
@@ -25,8 +25,12 @@ const Signup = () => {
             alert('Signup failed');
         }
     };
-    
-    
+
+    const handleGoogleSignup = () => {
+        window.open('http://localhost:3000/api/auth/google', '_self');
+    };
+
+
 
     return (
         <div className="flex items-center justify-center min-h-screen bg-gray-900 text-white">
@@ -80,6 +84,11 @@ const Signup = () => {
                         Sign Up
                     </button>
                 </form>
+                <div>
+                    <button onClick={handleGoogleSignup} className="w-full bg-red-500 hover:bg-red-600 text-white font-bold py-2 rounded transition duration-200">
+                        Sign Up with Google
+                    </button>
+                </div>
             </div>
         </div>
     );
