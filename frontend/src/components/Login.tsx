@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import Loader from './Loader';
 
 const Login = () => {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
+    const [loading, setLoading] = useState(true);
     const navigate = useNavigate();
 
     const handleLogin = async (e: React.FormEvent<HTMLFormElement>): Promise<void> => {
@@ -25,6 +27,19 @@ const Login = () => {
     const handleGoogleLogin = () => {
         window.open('http://localhost:3000/api/auth/google', '_self');
     };
+
+    useEffect(() => {
+        // Simulate a loading delay
+        const timer = setTimeout(() => {
+            setLoading(false);
+        }, 2000);
+
+        return () => clearTimeout(timer);
+    }, []);
+
+    if (loading) {
+        return <Loader />;
+    }
 
     return (
         <div className="flex items-center justify-center min-h-screen bg-gray-900 text-white">
