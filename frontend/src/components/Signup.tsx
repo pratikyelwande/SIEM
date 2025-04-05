@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 
 const Signup = () => {
     const [name, setName] = useState('');
@@ -14,13 +14,13 @@ const Signup = () => {
             alert("Passwords do not match!");
             return;
         }
-        const response = await fetch('http://localhost:3000/api/auth/signup', { // Ensure this URL is correct
+        const response = await fetch('http://localhost:3000/api/auth/signup', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ name, email, password }),
         });
         if (response.ok) {
-            navigate('/login'); // Redirect to login after signup
+            navigate('/login');
         } else {
             alert('Signup failed');
         }
@@ -29,8 +29,6 @@ const Signup = () => {
     const handleGoogleSignup = () => {
         window.open('http://localhost:3000/api/auth/google', '_self');
     };
-
-
 
     return (
         <div className="flex items-center justify-center min-h-screen bg-gray-900 text-white">
@@ -84,11 +82,14 @@ const Signup = () => {
                         Sign Up
                     </button>
                 </form>
-                <div>
+                <div className="mt-4">
                     <button onClick={handleGoogleSignup} className="w-full bg-red-500 hover:bg-red-600 text-white font-bold py-2 rounded transition duration-200">
                         Sign Up with Google
                     </button>
                 </div>
+                <p className="mt-4 text-center">
+                    Already have an account? <Link to="/login" className="text-cyan-400">Login here</Link>
+                </p>
             </div>
         </div>
     );

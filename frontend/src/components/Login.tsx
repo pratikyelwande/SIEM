@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 
 const Login = () => {
     const [email, setEmail] = useState('');
@@ -8,17 +8,17 @@ const Login = () => {
 
     const handleLogin = async (e: React.FormEvent<HTMLFormElement>): Promise<void> => {
         e.preventDefault();
-        const response = await fetch('http://localhost:3000/api/auth/login', { // Ensure this URL is correct
+        const response = await fetch('http://localhost:3000/api/auth/login', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email, password }), // Send email and password
+            body: JSON.stringify({ email, password }),
         });
         if (response.ok) {
             const data = await response.json();
-            localStorage.setItem('token', data.token); // Store token in local storage
-            navigate('/home'); // Redirect to home after login
+            localStorage.setItem('token', data.token);
+            navigate('/home');
         } else {
-            alert('Login failed'); // Alert on failure
+            alert('Login failed');
         }
     };
 
@@ -58,14 +58,15 @@ const Login = () => {
                         Login
                     </button>
                 </form>
-                <div>
-                    {/* Existing login form */}
+                <div className="mt-4">
                     <button onClick={handleGoogleLogin} className="w-full bg-red-500 hover:bg-red-600 text-white font-bold py-2 rounded transition duration-200">
                         Login with Google
                     </button>
                 </div>
+                <p className="mt-4 text-center">
+                    Don't have an account? <Link to="/signup" className="text-cyan-400">Sign up here</Link>
+                </p>
             </div>
-
         </div>
     );
 };
