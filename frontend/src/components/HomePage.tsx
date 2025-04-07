@@ -18,12 +18,12 @@ const HomePage = () => {
       }
     };
 
+    fetchIpAddress();
     const timer = setTimeout(() => {
       setLoading(false);
     }, 2000);
     return () => clearTimeout(timer);
 
-    fetchIpAddress();
   }, []);
 
   if (loading) {
