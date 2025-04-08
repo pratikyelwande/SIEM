@@ -17,7 +17,7 @@ const PortScanDashboard = () => {
       const data = await response.json();
       setResults(data);
     } catch (err) {
-        console.log(err);
+      console.error('Error:', err);
       setError('Error scanning target');
     } finally {
       setLoading(false);
@@ -36,7 +36,7 @@ const PortScanDashboard = () => {
             <Link to="/home" className="mx-4 hover:text-cyan-400">Home</Link>
             <Link to="/about-us" className="mx-4 hover:text-cyan-400">About Us</Link>
             <Link to="/our-team" className="mx-4 hover:text-cyan-400">Our Team</Link>
-            <Link to="/port-scan" className="mx-4 hover:text-cyan-400">Port Scan Dashboard</Link>
+            <Link to="/port-scan" className="mx-4 hover:text-cyan-400">Port Scan</Link>
           </div>
         </div>
       </nav>
@@ -61,7 +61,7 @@ const PortScanDashboard = () => {
           <select
             value={scanType}
             onChange={(e) => setScanType(e.target.value)}
-            className="border p-2 mr-4 rounded bg-gray-800 text-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+            className="border p-2 mr-4 rounded"
           >
             <option value="syn_scan">SYN Scan</option>
             <option value="tcp_connect">TCP Connect Scan</option>
