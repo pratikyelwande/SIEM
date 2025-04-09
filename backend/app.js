@@ -2,6 +2,7 @@ const express = require("express");
 const cors = require("cors");
 const connectToDatabase = require("./models/db");
 const authRoutes = require("./routes/auth"); // Import auth routes
+const scanRoutes = require('./routes/scan'); 
 const session = require("express-session");
 const passport = require("passport");
 const GoogleStrategy = require("passport-google-oauth20").Strategy;
@@ -14,6 +15,8 @@ app.use(express.json()); // Middleware to parse JSON bodies
 connectToDatabase(); // Connect to the database
 
 app.use("/api/auth", authRoutes); // Use auth routes
+
+app.use("/api", scanRoutes); // Use scan routes
 
 app.get("/", (req, res) => {
   res.send("Backend server is running!");

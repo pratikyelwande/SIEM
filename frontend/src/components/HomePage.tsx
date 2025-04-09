@@ -43,6 +43,7 @@ const HomePage = () => {
             <Link to="/home" className="mx-4 hover:text-cyan-400">Home</Link>
             <Link to="/about-us" className="mx-4 hover:text-cyan-400">About Us</Link>
             <Link to="/our-team" className="mx-4 hover:text-cyan-400">Our Team</Link>
+            <Link to="/port-scan" className="mx-4 hover:text-cyan-400">Port Scan</Link>
           </div>
         </div>
       </nav>
