@@ -1,14 +1,111 @@
-@import "tailwindcss";
-::-webkit-scrollbar {
-    width: 10px;
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 222 47% 8%;
+    --foreground: 210 40% 98%;
+
+    --card: 222 47% 8%;
+    --card-foreground: 210 40% 98%;
+
+    --popover: 222 47% 8%;
+    --popover-foreground: 210 40% 98%;
+
+    --primary: 210 40% 98%;
+    --primary-foreground: 222.2 47.4% 11.2%;
+
+    --secondary: 217.2 32.6% 12.5%;
+    --secondary-foreground: 210 40% 98%;
+
+    --muted: 217.2 32.6% 12.5%;
+    --muted-foreground: 215 20.2% 65.1%;
+
+    --accent: 217.2 32.6% 12.5%;
+    --accent-foreground: 210 40% 98%;
+
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 210 40% 98%;
+
+    --border: 217.2 32.6% 12.5%;
+    --input: 217.2 32.6% 12.5%;
+    --ring: 212.7 26.8% 83.9%;
+
+    --radius: 0.5rem;
+
+    --sidebar-background: 222 25% 10%;
+    --sidebar-foreground: 210 40% 98%;
+    --sidebar-primary: 224.3 76.3% 48%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 222 30% 15%;
+    --sidebar-accent-foreground: 210 40% 98%;
+    --sidebar-border: 222 30% 15%;
+    --sidebar-ring: 217.2 91.2% 59.8%;
+    
+    --security-blue: 214 100% 50%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-[#0a0d14] text-foreground;
+  }
+}
+
+@layer components {
+  .security-card {
+    @apply bg-[#121620] border border-white/10 rounded-lg shadow-lg;
   }
   
-  ::-webkit-scrollbar-thumb {
-    background: rgb(94, 94, 159);
-    border-radius: 5px;
+  .glow-effect {
+    @apply hover:shadow-[0_0_15px_rgba(33,150,243,0.6)] transition-shadow;
   }
   
-  ::-webkit-scrollbar-track {
-    background: lightgray;
+  .glass-effect {
+    @apply backdrop-blur-sm bg-white/5 border border-white/10;
   }
   
+  .schedule-item {
+    @apply border border-white/10 rounded-lg p-4 bg-[#0a0d14] hover:bg-[#121620] transition-colors;
+  }
+  
+  .status-badge {
+    @apply text-xs font-medium px-2.5 py-0.5 rounded-full inline-flex items-center;
+  }
+  
+  .status-badge-active {
+    @apply bg-green-500/10 text-green-500;
+  }
+  
+  .status-badge-inactive {
+    @apply bg-gray-500/10 text-gray-400;
+  }
+}
+
+@layer utilities {
+  .animate-hover-rise {
+    @apply transition-transform duration-300 hover:-translate-y-1;
+  }
+  
+  .animate-hover-glow {
+    @apply transition-all duration-300 hover:shadow-[0_0_15px_rgba(33,150,243,0.6)];
+  }
+  
+  .animate-glow-pulse {
+    @apply animate-[pulse_2s_cubic-bezier(0.4,0,0.6,1)_infinite];
+  }
+  
+  .animate-spin-slow {
+    @apply animate-[spin_3s_linear_infinite];
+  }
+  
+  .animate-icon-bounce {
+    @apply animate-[bounce_2s_ease-in-out_infinite];
+  }
+}
