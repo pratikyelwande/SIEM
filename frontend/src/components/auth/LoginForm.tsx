@@ -29,13 +29,20 @@ const LoginForm: React.FC<LoginFormProps> = ({ onSuccess }) => {
 
   const onSubmit = async (data: LoginFormValues) => {
     try {
-      // In a real app, this would call an authentication API
-      console.log("Login attempt with:", data);
-      
-      // Simulate API call delay
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      
-      // For demo purposes, we'll just simulate a successful login
+      const response = await fetch(`${import.meta.env.VITE_BACKEND_URL}/auth/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(data),
+      });
+  
+      if (!response.ok) {
+        throw new Error('Failed to log in');
+      }
+  
+      const result = await response.json();
+      console.log('Login successful:', result);
       onSuccess();
     } catch (error) {
       toast({

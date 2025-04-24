@@ -18,7 +18,7 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSuccess }) => {
   const [showPassword, setShowPassword] = React.useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = React.useState(false);
   const { toast } = useToast();
-  
+
   const form = useForm<SignupFormValues>({
     resolver: zodResolver(signupSchema),
     defaultValues: {
@@ -32,13 +32,21 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSuccess }) => {
 
   const onSubmit = async (data: SignupFormValues) => {
     try {
-      // In a real app, this would call an API to create the account
-      console.log("Signup attempt with:", data);
-      
-      // Simulate API call delay
-      await new Promise(resolve => setTimeout(resolve, 1500));
-      
-      // For demo purposes, we'll just simulate a successful signup
+
+      const response = await fetch(`${import.meta.env.VITE_BACKEND_URL}/auth/signup`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(data),
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to sign up');
+      }
+
+      const result = await response.json();
+      console.log('Signup successful:', result);
       onSuccess();
     } catch (error) {
       toast({
@@ -61,10 +69,10 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSuccess }) => {
               <FormControl>
                 <div className="relative">
                   <User className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                  <Input 
-                    placeholder="Your name" 
-                    className="pl-10" 
-                    {...field} 
+                  <Input
+                    placeholder="Your name"
+                    className="pl-10"
+                    {...field}
                   />
                 </div>
               </FormControl>
@@ -72,7 +80,7 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSuccess }) => {
             </FormItem>
           )}
         />
-        
+
         <FormField
           control={form.control}
           name="email"
@@ -82,10 +90,10 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSuccess }) => {
               <FormControl>
                 <div className="relative">
                   <Mail className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                  <Input 
-                    placeholder="name@example.com" 
-                    className="pl-10" 
-                    {...field} 
+                  <Input
+                    placeholder="name@example.com"
+                    className="pl-10"
+                    {...field}
                   />
                 </div>
               </FormControl>
@@ -93,7 +101,7 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSuccess }) => {
             </FormItem>
           )}
         />
-        
+
         <FormField
           control={form.control}
           name="password"
@@ -103,11 +111,11 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSuccess }) => {
               <FormControl>
                 <div className="relative">
                   <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                  <Input 
+                  <Input
                     type={showPassword ? "text" : "password"}
-                    placeholder="••••••••" 
-                    className="pl-10" 
-                    {...field} 
+                    placeholder="••••••••"
+                    className="pl-10"
+                    {...field}
                   />
                   <Button
                     type="button"
@@ -128,7 +136,7 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSuccess }) => {
             </FormItem>
           )}
         />
-        
+
         <FormField
           control={form.control}
           name="confirmPassword"
@@ -138,11 +146,11 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSuccess }) => {
               <FormControl>
                 <div className="relative">
                   <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                  <Input 
+                  <Input
                     type={showConfirmPassword ? "text" : "password"}
-                    placeholder="••••••••" 
-                    className="pl-10" 
-                    {...field} 
+                    placeholder="••••••••"
+                    className="pl-10"
+                    {...field}
                   />
                   <Button
                     type="button"
@@ -163,16 +171,16 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSuccess }) => {
             </FormItem>
           )}
         />
-        
+
         <FormField
           control={form.control}
           name="termsAccepted"
           render={({ field }) => (
             <FormItem className="flex items-start space-x-2 space-y-0">
               <FormControl>
-                <Checkbox 
-                  checked={field.value} 
-                  onCheckedChange={field.onChange} 
+                <Checkbox
+                  checked={field.value}
+                  onCheckedChange={field.onChange}
                 />
               </FormControl>
               <div className="space-y-1 leading-none">
@@ -184,9 +192,9 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSuccess }) => {
             </FormItem>
           )}
         />
-        
-        <Button 
-          type="submit" 
+
+        <Button
+          type="submit"
           className="w-full bg-gradient-to-r from-security-blue to-blue-600 hover:opacity-90 transition-opacity"
           disabled={form.formState.isSubmitting}
         >
