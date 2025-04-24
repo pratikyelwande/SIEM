@@ -31,7 +31,6 @@ export default function PortScanner() {
   const handleStartScan = (target: string, profile: string, command: string) => {
     setCurrentScan({ target, profile, command });
     
-    // In a real app, this would be fetched from the backend
     const newScanId = (scanHistory.length > 0 ? Math.max(...scanHistory.map(s => s.id)) : 0) + 1;
     
     setTimeout(() => {

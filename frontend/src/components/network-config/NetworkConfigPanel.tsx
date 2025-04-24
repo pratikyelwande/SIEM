@@ -14,13 +14,13 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Skeleton } from "@/components/ui/skeleton";
 import { Checkbox } from "@/components/ui/checkbox";
 
-// Interfaces
 interface NetworkInterface {
   id: string;
   name: string;
   type: 'ethernet' | 'wifi' | 'cellular';
   status: 'online' | 'offline';
-  ipAddress: string;
+  privateIpAddress: string;
+  publicIpAddress: string;
   subnetMask: string;
   gateway: string;
   macAddress: string;
@@ -45,29 +45,25 @@ export const NetworkConfigPanel = () => {
   const [selectedInterface, setSelectedInterface] = useState<string>('');
   const [activeInterface, setActiveInterface] = useState<NetworkInterface | null>(null);
   
-  // IP Address Configuration states
-  const [ipAddress, setIpAddress] = useState('');
+  const [privateIpAddress, setPrivateIpAddress] = useState('');
+  const [publicIpAddress, setPublicIpAddress] = useState('');
   const [subnetMask, setSubnetMask] = useState('');
   const [gateway, setGateway] = useState('');
   const [dhcpEnabled, setDhcpEnabled] = useState(true);
   const [ipChangeScheduled, setIpChangeScheduled] = useState(false);
   const [ipChangeInterval, setIpChangeInterval] = useState('30');
   
-  // MAC Address Configuration states
   const [macAddress, setMacAddress] = useState('');
   const [randomizeMac, setRandomizeMac] = useState(false);
   const [macChangeInterval, setMacChangeInterval] = useState('0');
   const [vendorSpecific, setVendorSpecific] = useState(false);
   
-  // Network changes history
   const [changes, setChanges] = useState<NetworkChange[]>([]);
   const [requiresAdmin, setRequiresAdmin] = useState(true);
 
-  // Simulate fetching network interfaces
   useEffect(() => {
     const fetchNetworkInterfaces = async () => {
       try {
-        // Simulating API call with timeout
         setTimeout(() => {
           const mockInterfaces: NetworkInterface[] = [
             {
@@ -75,7 +71,8 @@ export const NetworkConfigPanel = () => {
               name: 'eth0',
               type: 'ethernet',
               status: 'online',
-              ipAddress: '192.168.1.100',
+              privateIpAddress: '192.168.1.100',
+              publicIpAddress: '203.0.113.1',
               subnetMask: '255.255.255.0',
               gateway: '192.168.1.1',
               macAddress: 'AA:BB:CC:DD:EE:FF',
@@ -86,7 +83,8 @@ export const NetworkConfigPanel = () => {
               name: 'wlan0',
               type: 'wifi',
               status: 'online',
-              ipAddress: '192.168.1.105',
+              privateIpAddress: '192.168.1.105',
+              publicIpAddress: '203.0.113.2',
               subnetMask: '255.255.255.0',
               gateway: '192.168.1.1',
               macAddress: 'FF:EE:DD:CC:BB:AA',
@@ -97,7 +95,8 @@ export const NetworkConfigPanel = () => {
               name: 'usb0',
               type: 'cellular',
               status: 'offline',
-              ipAddress: '',
+              privateIpAddress: '',
+              publicIpAddress: '',
               subnetMask: '',
               gateway: '',
               macAddress: '12:34:56:78:90:AB',
@@ -109,8 +108,8 @@ export const NetworkConfigPanel = () => {
           setSelectedInterface(mockInterfaces[0].id);
           setActiveInterface(mockInterfaces[0]);
           
-          // Set initial form values based on first interface
-          setIpAddress(mockInterfaces[0].ipAddress);
+          setPrivateIpAddress(mockInterfaces[0].privateIpAddress);
+          setPublicIpAddress(mockInterfaces[0].publicIpAddress);
           setSubnetMask(mockInterfaces[0].subnetMask);
           setGateway(mockInterfaces[0].gateway);
           setDhcpEnabled(mockInterfaces[0].dhcpEnabled);
@@ -132,13 +131,13 @@ export const NetworkConfigPanel = () => {
     fetchNetworkInterfaces();
   }, []);
 
-  // Handle interface change
   const handleInterfaceChange = (interfaceId: string) => {
     const selected = interfaces.find(intf => intf.id === interfaceId);
     if (selected) {
       setSelectedInterface(interfaceId);
       setActiveInterface(selected);
-      setIpAddress(selected.ipAddress);
+      setPrivateIpAddress(selected.privateIpAddress);
+      setPublicIpAddress(selected.publicIpAddress);
       setSubnetMask(selected.subnetMask);
       setGateway(selected.gateway);
       setDhcpEnabled(selected.dhcpEnabled);
@@ -146,19 +145,16 @@ export const NetworkConfigPanel = () => {
     }
   };
 
-  // Generate a random MAC address
   const generateRandomMAC = (vendorSpecific: boolean) => {
     let mac = '';
     
     if (vendorSpecific && activeInterface) {
-      // Keep the first 3 bytes (vendor part) and randomize the rest
       const parts = activeInterface.macAddress.split(':');
       mac = `${parts[0]}:${parts[1]}:${parts[2]}:${
         Math.floor(Math.random() * 256).toString(16).padStart(2, '0')}:${
         Math.floor(Math.random() * 256).toString(16).padStart(2, '0')}:${
         Math.floor(Math.random() * 256).toString(16).padStart(2, '0')}`;
     } else {
-      // Generate completely random MAC
       mac = Array.from(
         { length: 6 }, 
         () => Math.floor(Math.random() * 256).toString(16).padStart(2, '0')
@@ -168,24 +164,21 @@ export const NetworkConfigPanel = () => {
     return mac.toUpperCase();
   };
 
-  // Apply network changes
   const applyChanges = () => {
     if (!activeInterface) return;
 
     setIsLoading(true);
     
-    // Simulate API call with timeout
     setTimeout(() => {
-      // Capture before state
-      const beforeIP = activeInterface.ipAddress;
+      const beforeIP = activeInterface.privateIpAddress;
       const beforeMAC = activeInterface.macAddress;
       
-      // Update the interface in our state
       const updatedInterfaces = interfaces.map(intf => {
         if (intf.id === selectedInterface) {
           return {
             ...intf,
-            ipAddress: dhcpEnabled ? intf.ipAddress : ipAddress,
+            privateIpAddress: dhcpEnabled ? intf.privateIpAddress : privateIpAddress,
+            publicIpAddress: dhcpEnabled ? intf.publicIpAddress : publicIpAddress,
             subnetMask: dhcpEnabled ? intf.subnetMask : subnetMask,
             gateway: dhcpEnabled ? intf.gateway : gateway,
             macAddress: randomizeMac ? generateRandomMAC(vendorSpecific) : macAddress,
@@ -195,25 +188,22 @@ export const NetworkConfigPanel = () => {
         return intf;
       });
       
-      // Get the updated interface
       const updatedInterface = updatedInterfaces.find(intf => intf.id === selectedInterface);
       
-      // Update states
       setInterfaces(updatedInterfaces);
       setActiveInterface(updatedInterface || null);
       
       if (updatedInterface) {
-        setIpAddress(updatedInterface.ipAddress);
+        setPrivateIpAddress(updatedInterface.privateIpAddress);
         setMacAddress(updatedInterface.macAddress);
         
-        // Add to change history
         const newChange: NetworkChange = {
           id: Date.now().toString(),
           timestamp: new Date(),
           interface: updatedInterface.name,
           method: randomizeMac ? 'random' : 'manual',
           beforeIP,
-          afterIP: updatedInterface.ipAddress,
+          afterIP: updatedInterface.privateIpAddress,
           beforeMAC,
           afterMAC: updatedInterface.macAddress
         };
@@ -230,30 +220,26 @@ export const NetworkConfigPanel = () => {
     }, 1500);
   };
 
-  // Reset MAC address to default
   const resetMacToDefault = () => {
     setIsLoading(true);
     
-    // Simulate API call with timeout
     setTimeout(() => {
       toast({
         title: "MAC Address Reset",
         description: "MAC address has been reset to hardware default.",
       });
       
-      // In a real implementation, this would fetch the actual hardware MAC
       const defaultMac = "AA:BB:CC:DD:EE:FF";
       setMacAddress(defaultMac);
       
-      // Add to change history
       if (activeInterface) {
         const newChange: NetworkChange = {
           id: Date.now().toString(),
           timestamp: new Date(),
           interface: activeInterface.name,
           method: 'manual',
-          beforeIP: activeInterface.ipAddress,
-          afterIP: activeInterface.ipAddress,
+          beforeIP: activeInterface.privateIpAddress,
+          afterIP: activeInterface.privateIpAddress,
           beforeMAC: activeInterface.macAddress,
           afterMAC: defaultMac
         };
@@ -281,7 +267,6 @@ export const NetworkConfigPanel = () => {
       
       <CardContent className="pt-6 space-y-6">
         {isLoading ? (
-          /* Loading skeleton */
           <div className="space-y-6">
             <div className="space-y-2">
               <Skeleton className="h-5 w-32" />
@@ -303,7 +288,6 @@ export const NetworkConfigPanel = () => {
           </div>
         ) : (
           <>
-            {/* Interface Selector */}
             <div className="space-y-2">
               <div className="flex justify-between items-center">
                 <Label htmlFor="interface-selector" className="text-sm font-medium">
@@ -344,12 +328,12 @@ export const NetworkConfigPanel = () => {
               <div className="py-2 px-3 bg-blue-950/20 border border-blue-900/20 rounded-md">
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-1">
-                    <div className="text-xs text-muted-foreground">Current IP</div>
-                    <div className="font-mono text-sm">{activeInterface.ipAddress}</div>
+                    <div className="text-xs text-muted-foreground">Private IP</div>
+                    <div className="font-mono text-sm">{activeInterface.privateIpAddress}</div>
                   </div>
                   <div className="space-y-1">
-                    <div className="text-xs text-muted-foreground">Current MAC</div>
-                    <div className="font-mono text-sm">{activeInterface.macAddress}</div>
+                    <div className="text-xs text-muted-foreground">Public IP</div>
+                    <div className="font-mono text-sm">{activeInterface.publicIpAddress}</div>
                   </div>
                   <div className="space-y-1">
                     <div className="text-xs text-muted-foreground">Subnet Mask</div>
@@ -382,15 +366,25 @@ export const NetworkConfigPanel = () => {
                 </div>
 
                 <div className="space-y-4">
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
-                      <Label htmlFor="ip-address">IP Address</Label>
+                      <Label htmlFor="private-ip">Private IP Address</Label>
                       <Input 
-                        id="ip-address" 
-                        value={ipAddress} 
-                        onChange={(e) => setIpAddress(e.target.value)} 
+                        id="private-ip" 
+                        value={privateIpAddress} 
+                        onChange={(e) => setPrivateIpAddress(e.target.value)} 
                         disabled={dhcpEnabled} 
                         placeholder="e.g. 192.168.1.100"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="public-ip">Public IP Address</Label>
+                      <Input 
+                        id="public-ip" 
+                        value={publicIpAddress} 
+                        onChange={(e) => setPublicIpAddress(e.target.value)} 
+                        disabled={dhcpEnabled} 
+                        placeholder="e.g. 203.0.113.1"
                       />
                     </div>
                     <div className="space-y-2">
