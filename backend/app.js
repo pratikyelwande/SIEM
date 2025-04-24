@@ -3,7 +3,7 @@ const dotenv = require("dotenv");
 const passport = require('passport');
 const cors = require("cors");
 const connectDB = require("./config/db");
-const passportSetup = require('./config/passport-setup');
+// const passportSetup = require('./config/passport-setup');
 const authRoutes = require("./routes/authRoutes");
 
 dotenv.config();

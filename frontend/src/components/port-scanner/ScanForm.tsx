@@ -203,7 +203,10 @@ export default function ScanForm({ onStartScan }: { onStartScan: (target: string
                   <ChevronDown className="h-4 w-4 opacity-50" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent className="w-60 bg-security-dark border border-white/10" align="end">
+              <DropdownMenuContent
+                className="w-60 bg-security-dark border border-white/10 max-h-72 overflow-y-auto" // Add max-height and overflow-y here for scroll
+                align="end"
+              >
                 {scanProfiles.map((p) => {
                   const ProfileIcon = p.icon;
                   return (

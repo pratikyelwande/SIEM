@@ -1,4 +1,3 @@
-
 import React, { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,12 +22,8 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { 
-  Calendar, 
   CalendarClock, 
-  RefreshCw, 
-  Clock, 
   Fingerprint, 
-  Network,
   Wifi, 
   Zap, 
   ShieldAlert, 
@@ -41,7 +36,6 @@ import {
   Radar
 } from "lucide-react";
 
-// Scan profiles with descriptions
 const scanProfiles = [
   {
     id: "ping",
@@ -247,13 +241,11 @@ export default function ScheduleForm({ onScheduleCreated }: ScheduleFormProps) {
                 <Select onValueChange={field.onChange} defaultValue={field.value}>
                   <FormControl>
                     <SelectTrigger className="bg-gray-800 border-white/10">
-                      <div className="flex items-center gap-2">
-                        <ProfileIcon className="h-4 w-4 text-security-blue" />
-                        <SelectValue placeholder="Select a scan profile" />
-                      </div>
+                      <ProfileIcon className="h-4 w-4 text-security-blue" />
+                      <SelectValue placeholder="Select a scan profile" />
                     </SelectTrigger>
                   </FormControl>
-                  <SelectContent className="bg-gray-800 border-white/10">
+                  <SelectContent className="bg-gray-800 border-white/10 max-h-60 overflow-y-auto">
                     {scanProfiles.map((profile) => {
                       const Icon = profile.icon;
                       return (
@@ -286,7 +278,7 @@ export default function ScheduleForm({ onScheduleCreated }: ScheduleFormProps) {
                       <SelectValue placeholder="Select schedule type" />
                     </SelectTrigger>
                   </FormControl>
-                  <SelectContent className="bg-gray-800 border-white/10">
+                  <SelectContent className="bg-gray-800 border-white/10 max-h-60 overflow-y-auto">
                     {scheduleTypes.map((type) => (
                       <SelectItem key={type.id} value={type.id}>
                         {type.name}
