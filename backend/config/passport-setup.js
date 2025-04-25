@@ -1,6 +1,8 @@
 const passport = require('passport');
 const GoogleStrategy = require('passport-google-oauth20').Strategy;
 const User = require('../models/User'); // Adjust the path as necessary
+const dotenv = require('dotenv');
+dotenv.config();
 
 passport.use(new GoogleStrategy({
   clientID: process.env.GOOGLE_CLIENT_ID,
@@ -9,16 +11,14 @@ passport.use(new GoogleStrategy({
 },
 async (accessToken, refreshToken, profile, done) => {
   try {
-    // Check if user already exists in our db
     let user = await User.findOne({ googleId: profile.id });
     if (user) {
       done(null, user);
     } else {
-      // If not, create a new user in our db
       user = await new User({
         googleId: profile.id,
-        username: profile.displayName,
-        thumbnail: profile._json.picture
+        name: profile.displayName, // Use displayName for the name field
+        email: profile.emails[0].value, // Ensure email is captured
       }).save();
       done(null, user);
     }
