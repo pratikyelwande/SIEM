@@ -1,6 +1,6 @@
 const passport = require('passport');
 const GoogleStrategy = require('passport-google-oauth20').Strategy;
-const User = require('../models/User'); // Adjust the path as necessary
+const User = require('../models/User');
 const dotenv = require('dotenv');
 dotenv.config();
 
@@ -17,8 +17,8 @@ async (accessToken, refreshToken, profile, done) => {
     } else {
       user = await new User({
         googleId: profile.id,
-        name: profile.displayName, // Use displayName for the name field
-        email: profile.emails[0].value, // Ensure email is captured
+        name: profile.displayName,
+        email: profile.emails[0].value,
       }).save();
       done(null, user);
     }
@@ -27,3 +27,17 @@ async (accessToken, refreshToken, profile, done) => {
     done(err, null);
   }
 }));
+
+// These are REQUIRED for Passport sessions to work:
+passport.serializeUser((user, done) => {
+  done(null, user.id);
+});
+
+passport.deserializeUser(async (id, done) => {
+  try {
+    const user = await User.findById(id);
+    done(null, user);
+  } catch (err) {
+    done(err, null);
+  }
+});
