@@ -18,7 +18,7 @@ const Auth = () => {
       title: "Login successful",
       description: "Welcome back!",
     });
-    navigate("/");
+    navigate("/dashboard");
   };
 
   const handleSignupSuccess = () => {

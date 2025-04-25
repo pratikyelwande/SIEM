@@ -17,8 +17,7 @@ router.get(
 
 // Callback route for Google to redirect to
 router.get("/google/callback", passport.authenticate("google"), (req, res) => {
-  // Successful authentication, redirect home.
-  res.redirect(`${process.env.FRONTEND_URL}/portscanner`);
+  res.redirect(`${process.env.FRONTEND_URL}/dashboard`);
 });
 
 module.exports = router;
