@@ -13,6 +13,8 @@ import LogAnalyzer from "./pages/LogAnalyzer";
 import NetworkConfiguration from "./pages/NetworkConfiguration";
 import Auth from "./pages/Auth";
 import Landing from "./pages/Landing";
+import PrivateRoute from "./components/routes/PrivateRoute";
+import PublicRoute from "./components/routes/PublicRoute";
 
 const queryClient = new QueryClient();
 
@@ -23,14 +25,25 @@ const App = () => (
       <Sonner />
       <BrowserRouter>
         <Routes>
-          <Route path="/" element={<Landing />} />
-          <Route path="/dashboard" element={<AppLayout><Index /></AppLayout>} />
-          <Route path="/portscanner" element={<AppLayout><PortScanner /></AppLayout>} />
-          <Route path="/scheduler" element={<AppLayout><ScanScheduler /></AppLayout>} />
-          <Route path="/logs" element={<AppLayout><LogAnalyzer /></AppLayout>} />
-          <Route path="/network" element={<AppLayout><NetworkConfiguration /></AppLayout>} />
-          <Route path="/auth" element={<Auth />} />
-          {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
+          {/* Public Routes */}
+          <Route element={<PublicRoute />}>
+            <Route path="/" element={<Landing />} />
+          </Route>
+          
+          <Route element={<PublicRoute restrictedWhenAuth={true} />}>
+            <Route path="/auth" element={<Auth />} />
+          </Route>
+
+          {/* Protected Routes */}
+          <Route element={<PrivateRoute />}>
+            <Route path="/dashboard" element={<AppLayout><Index /></AppLayout>} />
+            <Route path="/portscanner" element={<AppLayout><PortScanner /></AppLayout>} />
+            <Route path="/scheduler" element={<AppLayout><ScanScheduler /></AppLayout>} />
+            <Route path="/logs" element={<AppLayout><LogAnalyzer /></AppLayout>} />
+            <Route path="/network" element={<AppLayout><NetworkConfiguration /></AppLayout>} />
+          </Route>
+
+          {/* Catch All Route */}
           <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>

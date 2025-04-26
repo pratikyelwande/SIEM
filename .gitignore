@@ -1,3 +1,4 @@
 ### dotenv template
 .env
 .idea
+scripts/venv
