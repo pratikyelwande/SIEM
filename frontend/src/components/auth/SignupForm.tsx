@@ -1,4 +1,3 @@
-
 import React from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -9,6 +8,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { signupSchema, type SignupFormValues } from "@/lib/validation/auth";
 import { useToast } from "@/components/ui/use-toast";
+import { useAppDispatch } from "@/store/hooks";
+import { loginStart, loginSuccess, loginFailure } from "@/store/slices/authSlice";
 
 interface SignupFormProps {
   onSuccess: () => void;
@@ -18,6 +19,7 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSuccess }) => {
   const [showPassword, setShowPassword] = React.useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = React.useState(false);
   const { toast } = useToast();
+  const dispatch = useAppDispatch();
   
   const form = useForm<SignupFormValues>({
     resolver: zodResolver(signupSchema),
@@ -32,15 +34,27 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSuccess }) => {
 
   const onSubmit = async (data: SignupFormValues) => {
     try {
-      // In a real app, this would call an API to create the account
+      dispatch(loginStart());
+      
       console.log("Signup attempt with:", data);
       
-      // Simulate API call delay
       await new Promise(resolve => setTimeout(resolve, 1500));
       
-      // For demo purposes, we'll just simulate a successful signup
+      dispatch(loginSuccess({ 
+        id: "new-user-123",
+        name: data.name,
+        email: data.email 
+      }));
+      
+      toast({
+        title: "Account created",
+        description: "Your account has been created successfully",
+      });
+      
       onSuccess();
     } catch (error) {
+      dispatch(loginFailure(error instanceof Error ? error.message : "An unknown error occurred"));
+      
       toast({
         variant: "destructive",
         title: "Registration failed",

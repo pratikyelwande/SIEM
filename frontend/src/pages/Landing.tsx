@@ -1,4 +1,3 @@
-
 import React from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -157,11 +156,6 @@ const Landing = () => {
             <Button asChild size="lg" className="rounded-full bg-gradient-to-r from-security-blue to-blue-600 hover:opacity-90 transition-opacity animate-pulse-glow">
               <Link to="/auth">
                 Get Started <ChevronRight className="ml-1 h-4 w-4" />
-              </Link>
-            </Button>
-            <Button asChild variant="outline" size="lg" className="rounded-full animate-fade-in">
-              <Link to="/portscanner">
-                Try Port Scanner <Network className="ml-1 h-4 w-4" />
               </Link>
             </Button>
           </motion.div>

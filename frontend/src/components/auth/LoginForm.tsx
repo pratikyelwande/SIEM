@@ -1,4 +1,3 @@
-
 import React from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -9,6 +8,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { loginSchema, type LoginFormValues } from "@/lib/validation/auth";
 import { useToast } from "@/components/ui/use-toast";
+import { useAppDispatch } from "@/store/hooks";
+import { loginStart, loginSuccess, loginFailure } from "@/store/slices/authSlice";
 
 interface LoginFormProps {
   onSuccess: () => void;
@@ -17,6 +18,7 @@ interface LoginFormProps {
 const LoginForm: React.FC<LoginFormProps> = ({ onSuccess }) => {
   const [showPassword, setShowPassword] = React.useState(false);
   const { toast } = useToast();
+  const dispatch = useAppDispatch();
   
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
@@ -29,15 +31,27 @@ const LoginForm: React.FC<LoginFormProps> = ({ onSuccess }) => {
 
   const onSubmit = async (data: LoginFormValues) => {
     try {
-      // In a real app, this would call an authentication API
+      dispatch(loginStart());
+      
       console.log("Login attempt with:", data);
       
-      // Simulate API call delay
       await new Promise(resolve => setTimeout(resolve, 1000));
       
-      // For demo purposes, we'll just simulate a successful login
+      dispatch(loginSuccess({ 
+        id: "user-123",
+        name: "Demo User",
+        email: data.email 
+      }));
+      
+      toast({
+        title: "Login successful",
+        description: "Welcome back!",
+      });
+      
       onSuccess();
     } catch (error) {
+      dispatch(loginFailure(error instanceof Error ? error.message : "An unknown error occurred"));
+      
       toast({
         variant: "destructive",
         title: "Login failed",
