@@ -45,7 +45,8 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSuccess }) => {
             });
 
             if (!response.ok) {
-                throw new Error("Failed to sign up");
+                const errorData = await response.json();
+                throw new Error(errorData.message || "Failed to sign up");
             }
 
             const result = await response.json();
@@ -62,6 +63,8 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSuccess }) => {
                 title: "Registration failed",
                 description: error instanceof Error ? error.message : "An unknown error occurred",
             });
+
+            console.error("Error during signup:", error);
         }
     };
 
