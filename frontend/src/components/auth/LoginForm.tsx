@@ -49,10 +49,13 @@ const LoginForm: React.FC<LoginFormProps> = ({ onSuccess }) => {
             console.log('Login successful:', result);
 
             dispatch(loginSuccess({
-                id: result.id,      // assuming your backend sends id, name, email
-                name: result.name,
-                email: result.email,
-            }));
+                user: {
+                  id: result.id,
+                  name: result.name,
+                  email: result.email,
+                },
+                token: result.token, // Ensure the token is included here
+              }));
 
             toast({
                 title: "Login successful",

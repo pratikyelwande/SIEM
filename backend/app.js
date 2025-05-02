@@ -15,7 +15,7 @@ app.use(express.json());
 app.use(cors());
 
 app.use(session({
-  secret: 'your-secret-key', // Replace with a secure secret!
+  secret: process.env.SESSION_SECRET,
   resave: false,
   saveUninitialized: false, // Usually better to use false
 }));
