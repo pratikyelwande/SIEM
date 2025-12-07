@@ -5,7 +5,7 @@ const cors = require("cors");
 const connectDB = require("./config/db");
 // const passportSetup = require('./config/passport-setup');
 const authRoutes = require("./routes/authRoutes");
-
+const DatafetchingRoutes = require('./routes/DatafetchingRoutes');
 dotenv.config();
 
 const app = express();
@@ -22,10 +22,8 @@ connectDB();
 
 // Routes
 app.use("/auth", authRoutes);
+app.use('/api', DatafetchingRoutes);
 
-app.use("/", (req, res) => {
-  res.send("<h1>API is running...</h1>");
-});
 
 // Start the server
 const PORT = process.env.PORT || 5000;
