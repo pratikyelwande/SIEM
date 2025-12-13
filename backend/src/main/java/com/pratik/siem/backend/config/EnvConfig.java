@@ -1,19 +1,15 @@
 package com.pratik.siem.backend.config;
 
 import io.github.cdimascio.dotenv.Dotenv;
-import org.springframework.context.annotation.Configuration;
 
-@Configuration
-public class EnvConfig {
+public final class EnvConfig {
 
     private EnvConfig() {
-        // prevent instantiation
+        // utility class
     }
 
     static {
         Dotenv dotenv = Dotenv.configure()
-                .directory("./")
-                .filename(".env")
                 .ignoreIfMalformed()
                 .ignoreIfMissing()
                 .load();
