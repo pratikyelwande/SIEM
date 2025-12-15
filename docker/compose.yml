@@ -1,0 +1,92 @@
+version: "3.8"
+
+services:
+  mongo:
+    image: mongo:6.0
+    container_name: siem-mongo
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: rootpassword
+      MONGO_DB_NAME: siem
+      MONGO_APP_USERNAME: siem_app
+      MONGO_APP_PASSWORD: siem_app_pwd
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+      - ./mongo/mongo-init.js:/docker-entrypoint-initdb.d/mongo-init.js:ro
+
+  backend:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    image: siem/backend:dev
+    container_name: siem-backend
+    depends_on:
+      - mongo
+    environment:
+      SPRING_PROFILES_ACTIVE: dev
+      SPRING_DATA_MONGODB_URI: "mongodb://siem_app:siem_app_pwd@mongo:27017/siem?authSource=siem"
+    ports:
+      - "8080:8080"
+
+  python-worker:
+    build:
+      context: ./python-worker
+      dockerfile: Dockerfile
+    image: siem/python-worker:dev
+    container_name: siem-python-worker
+    depends_on:
+      - mongo
+      - backend
+    environment:
+      BACKEND_URL: http://backend:8080/ingest
+      MONGO_URI: >
+        mongodb://siem_app:siem_app_pwd
+        @mongo:27017/siem
+        ?authSource=siem
+
+
+  # -------------------------
+  # OpenSearch
+  # -------------------------
+  opensearch:
+    image: opensearchproject/opensearch:2.9.0
+    container_name: siem-opensearch
+    environment:
+      - cluster.name=siem-cluster
+      - discovery.type=single-node
+      - DISABLE_SECURITY_PLUGIN=true
+      - OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    ports:
+      - "9200:9200"
+      - "9600:9600"
+    volumes:
+      - opensearch_data:/usr/share/opensearch/data
+
+  # -------------------------
+  # OpenSearch Dashboards
+  # -------------------------
+  opensearch-dashboards:
+    image: opensearchproject/opensearch-dashboards:2.9.0
+    container_name: siem-opensearch-dashboards
+    ports:
+      - "5601:5601"
+    environment:
+      OPENSEARCH_HOSTS: "http://opensearch:9200"
+    depends_on:
+      - opensearch
+
+
+
+# -------------------------
+# VOLUMES
+# -------------------------
+volumes:
+  mongo_data:
+  opensearch_data:
