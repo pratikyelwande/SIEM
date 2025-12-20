@@ -3,25 +3,28 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"runtime"
 	"time"
+
+	"agent/internal/agent"
 )
 
-type StartupInfo struct {
-	OS   string `json:"os"`
-	Arch string `json:"arch"`
-	Pid  int    `json:"pid"`
-}
-
 func main() {
-	info := StartupInfo{
-		OS:   runtime.GOOS,
-		Arch: runtime.GOARCH,
-		Pid:  os.Getpid(),
+
+	agentID, err := agent.GetOrCreateAgentID()
+	if err != nil {
+		panic(err)
 	}
 
-	b, _ := json.Marshal(info)
+	payload := agent.RegistrationPayload{
+		AgentID:    agentID,
+		OS:         runtime.GOOS,
+		Arch:       runtime.GOARCH,
+		Interfaces: agent.CollectInterfaces(),
+		Timestamp:  time.Now().Unix(),
+	}
+
+	b, _ := json.Marshal(payload)
 	fmt.Println(string(b))
 
 	for {

@@ -1,60 +1,74 @@
 package com.pratik.siem.backend.agent;
 
-import com.pratik.siem.backend.util.HostOs;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.pratik.siem.backend.agent.protocol.AgentRegistrationDto;
+import com.pratik.siem.backend.service.AgentService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
 
 import java.io.BufferedReader;
-import java.io.File;
 import java.io.InputStreamReader;
 import java.nio.file.Path;
 
-public final class GoAgentLauncher {
+@Component
+public class GoAgentLauncher {
 
-    private GoAgentLauncher() {}
+    private static final Logger log = LoggerFactory.getLogger(GoAgentLauncher.class);
 
-    public static Process start(HostOs os) {
+    private final AgentService agentService;
+    private final ObjectMapper objectMapper;
+
+    public GoAgentLauncher(AgentService agentService,
+            ObjectMapper objectMapper) {
+        this.agentService = agentService;
+        this.objectMapper = objectMapper;
+    }
+
+    public Process start(Path agentPath) {
         try {
-            Path binary = switch (os) {
-                case LINUX -> Path.of("agents/linux/agent-linux");
-                case MAC -> Path.of("agents/mac/agent-mac");
-                case WINDOWS -> Path.of("agents/windows/agent-windows.exe");
-                default -> throw new IllegalStateException("Unsupported OS: " + os);
-            };
+            Process process = new ProcessBuilder(agentPath.toString())
+                    .redirectErrorStream(true)
+                    .start();
 
-            File file = binary.toFile();
-
-            if (!file.exists()) {
-                throw new IllegalStateException(
-                        "Agent binary not found: " + file.getAbsolutePath()
-                );
-            }
-
-            if (!file.canExecute()) {
-                throw new IllegalStateException(
-                        "Agent binary not executable: " + file.getAbsolutePath()
-                );
-            }
-
-            ProcessBuilder pb = new ProcessBuilder(file.getAbsolutePath());
-            pb.redirectErrorStream(true);
-
-            Process process = pb.start();
-
-            new Thread(() -> {
-                try (BufferedReader r =
-                             new BufferedReader(new InputStreamReader(process.getInputStream()))) {
-                    String line;
-                    while ((line = r.readLine()) != null) {
-                        System.out.println("[AGENT] " + line);
-                    }
-                } catch (Exception e) {
-                    e.printStackTrace();
-                }
-            }, "agent-stdout-reader").start();
+            new Thread(() -> readStdout(process),
+                    "agent-stdout-reader").start();
 
             return process;
 
         } catch (Exception e) {
             throw new RuntimeException("Failed to start Go agent", e);
+        }
+    }
+
+    private void readStdout(Process process) {
+        try (BufferedReader r = new BufferedReader(
+                new InputStreamReader(process.getInputStream()))) {
+
+            String line;
+            boolean registered = false;
+
+            while ((line = r.readLine()) != null) {
+                log.info("[AGENT] {}", line);
+
+                if (!registered) {
+                    AgentRegistrationDto dto = objectMapper.readValue(line, AgentRegistrationDto.class);
+
+                    if (dto.agent_id() == null) {
+                        continue;
+                    }
+
+                    agentService.register(dto);
+                    registered = true;
+                    continue;
+                }
+
+                if (line.contains("\"heartbeat\"")) {
+                    agentService.heartbeat();
+                }
+            }
+        } catch (Exception e) {
+            log.error("Error reading agent output", e);
         }
     }
 }
