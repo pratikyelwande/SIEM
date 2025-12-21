@@ -1,9 +1,0 @@
-### dotenv template
-.env
-.idea
-backend/scripts/venv
-
-# Local envs (do not commit)
-/backend/.env
-/docker/.env
-

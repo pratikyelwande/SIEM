@@ -1,12 +1,10 @@
 package com.pratik.siem.backend.controller;
 
-import com.pratik.siem.backend.model.User;
-import com.pratik.siem.backend.repo.UserRepository;
-import jakarta.validation.constraints.Email;
+import com.pratik.siem.backend.auth.AuthService; // <-- THIS IMPORT
+import com.pratik.siem.backend.dto.SignupRequest;
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -15,45 +13,36 @@ import java.util.Map;
 @RequestMapping("/auth")
 public class AuthController {
 
-    private final UserRepository userRepository;
-    private final PasswordEncoder passwordEncoder;
+    private final AuthService authService;
 
-    public AuthController(UserRepository userRepository,
-                          PasswordEncoder passwordEncoder) {
-        this.userRepository = userRepository;
-        this.passwordEncoder = passwordEncoder;
+    public AuthController(AuthService authService) {
+        this.authService = authService;
     }
 
     @PostMapping("/signup")
     public ResponseEntity<?> signup(@RequestBody SignupRequest request) {
-
-        if (userRepository.findByEmail(request.email()).isPresent()) {
-            return ResponseEntity
-                    .status(HttpStatus.CONFLICT)
-                    .body(Map.of("error", "Email already exists"));
-        }
-
-        String passwordHash = passwordEncoder.encode(request.password());
-
-        User user = new User(
-                request.email(),
-                passwordHash
-        );
-
-        userRepository.save(user);
-
+        authService.signup(request);
         return ResponseEntity
                 .status(HttpStatus.CREATED)
-                .body(Map.of(
-                        "message", "User created",
-                        "userId", user.getId()
-                ));
+                .body(Map.of("message", "User created"));
     }
 
-    // --- DTO ---
-    public record SignupRequest(
-            @Email @NotBlank String email,
-            @NotBlank String password,
-            @NotBlank String name
+    @PostMapping("/login")
+    public ResponseEntity<?> login(@RequestBody LoginRequest request) {
+
+        String token = authService.login(
+                request.email(),
+                request.password()
+        );
+
+        return ResponseEntity.ok(Map.of(
+                "token", token,
+                "type", "Bearer"
+        ));
+    }
+
+    public record LoginRequest(
+            @NotBlank String email,
+            @NotBlank String password
     ) {}
 }

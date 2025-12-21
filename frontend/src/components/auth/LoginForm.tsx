@@ -5,11 +5,23 @@ import { Eye, EyeOff, Lock, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import {
+    Form,
+    FormControl,
+    FormField,
+    FormItem,
+    FormLabel,
+    FormMessage,
+} from "@/components/ui/form";
 import { loginSchema, type LoginFormValues } from "@/lib/validation/auth";
 import { useToast } from "@/components/ui/use-toast";
 import { useAppDispatch } from "@/store/hooks";
-import { loginStart, loginSuccess, loginFailure } from "@/store/slices/authSlice";
+import {
+    loginStart,
+    loginSuccess,
+    loginFailure,
+} from "@/store/slices/authSlice";
+import { apiFetch } from "@/lib/api";
 
 interface LoginFormProps {
     onSuccess: () => void;
@@ -30,32 +42,22 @@ const LoginForm: React.FC<LoginFormProps> = ({ onSuccess }) => {
     });
 
     const onSubmit = async (data: LoginFormValues) => {
-        dispatch(loginStart());
-
         try {
-            const response = await fetch(`${import.meta.env.VITE_BACKEND_URL}/auth/login`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify(data),
+            dispatch(loginStart());
+
+            const response = await apiFetch("/auth/login", {
+                method: "POST",
+                body: JSON.stringify({
+                    email: data.email,
+                    password: data.password,
+                }),
             });
 
-            if (!response.ok) {
-                throw new Error('Failed to log in');
-            }
+            // Expected backend response:
+            // { token: "...", user: { id, name, email } }
 
-            const result = await response.json();
-            console.log('Login successful:', result);
-
-            dispatch(loginSuccess({
-                user: {
-                  id: result.id,
-                  name: result.name,
-                  email: result.email,
-                },
-                token: result.token, // Ensure the token is included here
-              }));
+            localStorage.setItem("token", response.token);
+            dispatch(loginSuccess(response.user));
 
             toast({
                 title: "Login successful",
@@ -64,12 +66,12 @@ const LoginForm: React.FC<LoginFormProps> = ({ onSuccess }) => {
 
             onSuccess();
         } catch (error) {
-            dispatch(loginFailure(error instanceof Error ? error.message : "An unknown error occurred"));
+            dispatch(loginFailure("Invalid credentials"));
 
             toast({
                 variant: "destructive",
                 title: "Login failed",
-                description: error instanceof Error ? error.message : "An unknown error occurred",
+                description: "Invalid email or password",
             });
         }
     };
@@ -151,7 +153,12 @@ const LoginForm: React.FC<LoginFormProps> = ({ onSuccess }) => {
                             </FormItem>
                         )}
                     />
-                    <Button variant="link" size="sm" className="px-0 text-security-blue">
+
+                    <Button
+                        variant="link"
+                        size="sm"
+                        className="px-0 text-security-blue"
+                    >
                         Forgot password?
                     </Button>
                 </div>
