@@ -1,5 +1,4 @@
-
-import { createSlice, PayloadAction } from '@reduxjs/toolkit';
+import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 
 export interface User {
   id?: string;
@@ -15,31 +14,31 @@ interface AuthState {
 }
 
 const initialState: AuthState = {
-  isAuthenticated: !!localStorage.getItem('auth_token'),
-  user: localStorage.getItem('user') 
-    ? JSON.parse(localStorage.getItem('user') || '{}') 
+  isAuthenticated: !!localStorage.getItem("auth_token"),
+  user: localStorage.getItem("user")
+    ? JSON.parse(localStorage.getItem("user") || "{}")
     : null,
   loading: false,
-  error: null
+  error: null,
 };
 
 const authSlice = createSlice({
-  name: 'auth',
+  name: "auth",
   initialState,
   reducers: {
     loginStart(state) {
       state.loading = true;
       state.error = null;
     },
-    loginSuccess(state, action: PayloadAction<User>) {
+    loginSuccess(state, action: PayloadAction<{ user: User; token: string }>) {
       state.isAuthenticated = true;
-      state.user = action.payload;
+      state.user = action.payload.user;
       state.loading = false;
       state.error = null;
-      
+
       // Save to localStorage
-      localStorage.setItem('auth_token', 'demo_token');
-      localStorage.setItem('user', JSON.stringify(action.payload));
+      localStorage.setItem("auth_token", action.payload.token);
+      localStorage.setItem("user", JSON.stringify(action.payload.user));
     },
     loginFailure(state, action: PayloadAction<string>) {
       state.loading = false;
@@ -48,13 +47,14 @@ const authSlice = createSlice({
     logout(state) {
       state.isAuthenticated = false;
       state.user = null;
-      
+
       // Clear localStorage
-      localStorage.removeItem('auth_token');
-      localStorage.removeItem('user');
-    }
-  }
+      localStorage.removeItem("auth_token");
+      localStorage.removeItem("user");
+    },
+  },
 });
 
-export const { loginStart, loginSuccess, loginFailure, logout } = authSlice.actions;
+export const { loginStart, loginSuccess, loginFailure, logout } =
+  authSlice.actions;
 export default authSlice.reducer;
