@@ -14,7 +14,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from ml.artifacts import MODELS, NEURAL, predict, restore
+from ml.artifacts import MODELS, predict, restore, suite
 from ml.common import FEATURE_VERSION, prepare, signature
 
 from .contracts import Flow, Score, ScoreRequest
@@ -70,7 +70,7 @@ def create_app():
         api.state.loaded = {}
         api.state.errors = {}
         for name, expected in pins.items():
-            directory = root / ("deep-v1" if name in NEURAL else "classical-v1") / name
+            directory = root / suite(name) / name
             try:
                 meta, model = restore(directory, expected)
                 if meta["name"] != name:

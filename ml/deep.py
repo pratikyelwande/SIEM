@@ -81,14 +81,22 @@ def fit(name, data, features, settings):
     return model.eval(), history, selected
 
 
-def train(dataset, baselines, out, config):
+def train(dataset, baselines, out, config, comparison=None):
     data, features, split = load(dataset)
     refs = require_baselines(baselines / "results.json", split)
+    names = ("mlp", "autoencoder", "lstm")
+    if comparison is not None:
+        prior = json.loads((comparison / "results.json").read_text())
+        if prior["split"] != split or not prior["models"]["lstm"]["reload_verified"]:
+            raise ValueError("LSTM comparison requires the identical verified split")
+        refs = {**refs, "lstm": prior["models"]["lstm"]}
+        names = ("transformer",)
     out.mkdir(parents=True, exist_ok=False)
     torch.set_num_threads(1)
     torch.use_deterministic_algorithms(True)
     results = {}
-    for name, (task, _) in NEURAL.items():
+    for name in names:
+        task = NEURAL[name][0]
         start = time.perf_counter()
         model, history, selected = fit(name, data, features, config)
         report = evaluate(
@@ -110,9 +118,14 @@ def train(dataset, baselines, out, config):
         report["selected_validation_loss"] = history[selected - 1][2]
         report["baseline_macro_f1"] = {
             ref: refs[ref]["test"]["macro_f1"]
-            for ref, (kind, _) in BASELINES.items()
-            if kind == task
+            for ref in refs
+            if (BASELINES | NEURAL)[ref][0] == task
         }
+        if name == "transformer":
+            report["baseline_mean_next_event_nll"] = {
+                k: refs[k]["test"]["mean_next_event_nll"]
+                for k in report["baseline_macro_f1"]
+            }
         report["parameter_count"] = sum(p.numel() for p in model.parameters())
         write_json(out / name / "metrics.json", report)
         results[name] = report
@@ -125,7 +138,17 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--dataset", type=Path, default=Path(".local/split-v1"))
     parser.add_argument("--baselines", type=Path, default=Path(".local/classical-v1"))
-    parser.add_argument("--out", type=Path, default=Path(".local/deep-v1"))
-    parser.add_argument("--config", type=Path, default=BASE / "configs/deep.json")
+    parser.add_argument("--out", type=Path)
+    parser.add_argument("--transformer", action="store_true")
+    parser.add_argument("--comparison", type=Path, default=Path(".local/deep-v1"))
+    parser.add_argument("--config", type=Path)
     args = parser.parse_args()
-    train(args.dataset, args.baselines, args.out, json.loads(args.config.read_text()))
+    suite = "transformer" if args.transformer else "deep"
+    config = args.config or BASE / "configs" / f"{suite}.json"
+    train(
+        args.dataset,
+        args.baselines,
+        args.out or Path(f".local/{suite}-v1"),
+        json.loads(config.read_text()),
+        args.comparison if args.transformer else None,
+    )

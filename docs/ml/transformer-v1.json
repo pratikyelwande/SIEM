@@ -1,0 +1,98 @@
+{
+  "config": {
+    "latency_trials": 60,
+    "seed": 31415,
+    "transformer": {
+      "batch": 32,
+      "capacity": 64,
+      "dropout": 0.1,
+      "epochs": 20,
+      "ffn": 256,
+      "heads": 4,
+      "hidden": 128,
+      "layers": 2,
+      "lr": 0.001
+    }
+  },
+  "models": {
+    "transformer": {
+      "baseline_macro_f1": {
+        "bigram": 0.4476933073424301,
+        "frequency": 0.43820224719101125,
+        "lstm": 0.5393338058114813
+      },
+      "baseline_mean_next_event_nll": {
+        "bigram": 3.9373156285794138,
+        "frequency": 7.4455229145364425,
+        "lstm": 4.0811052322387695
+      },
+      "name": "transformer",
+      "parameter_count": 289856,
+      "reload_verified": true,
+      "resources": {
+        "fit_seconds": 6.5115331600009085,
+        "p95_ms": 6.189683349999994,
+        "peak_process_mib": 393.27734375
+      },
+      "score_type": "mean_next_event_nll",
+      "selected_epoch": 2,
+      "selected_validation_loss": 3.597672700881958,
+      "test": {
+        "average_precision": 0.4606782106782107,
+        "classes": [
+          {
+            "f1": 0.8571428571428571,
+            "precision": 0.868421052631579,
+            "recall": 0.8461538461538461,
+            "support": 39
+          },
+          {
+            "f1": 0.5217391304347826,
+            "precision": 0.5,
+            "recall": 0.5454545454545454,
+            "support": 11
+          }
+        ],
+        "false_alerts_per_host_day": null,
+        "false_positive_rate": 0.15384615384615385,
+        "fn": 5,
+        "fp": 6,
+        "fp_per_sampled_window_end_day": 0.3157894736842105,
+        "macro_f1": 0.6894409937888198,
+        "mean_next_event_nll": 3.5460803508758545,
+        "median_window_delay_s": 138528.5,
+        "pr_auc": 0.42635632822847686,
+        "tn": 33,
+        "tp": 6
+      },
+      "threshold": 3.749903440475464,
+      "validation": {
+        "average_precision": 0.3207603003057548,
+        "classes": [
+          {
+            "f1": 0.7692307692307693,
+            "precision": 0.9615384615384616,
+            "recall": 0.6410256410256411,
+            "support": 39
+          },
+          {
+            "f1": 0.5714285714285714,
+            "precision": 0.4166666666666667,
+            "recall": 0.9090909090909091,
+            "support": 11
+          }
+        ],
+        "false_alerts_per_host_day": null,
+        "false_positive_rate": 0.358974358974359,
+        "fn": 1,
+        "fp": 14,
+        "macro_f1": 0.6703296703296704,
+        "pr_auc": 0.29179423222225387,
+        "tn": 25,
+        "tp": 10
+      },
+      "version": "6977b0afd7ec0cd8e7b9f946f5402eee5e0715ffa7fe2554e80cafd247177e53"
+    }
+  },
+  "split": "3589cb150e82e45faf43377ec8496de7d433fd475a48a13fed0fab7b83e0f601"
+}

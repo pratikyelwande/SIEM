@@ -17,12 +17,19 @@ BASELINES = {
     "isolation": ("counts", "negative_score_samples"),
 }
 NEURAL = {
+    "transformer": ("sequence", "mean_next_event_nll"),
     "mlp": ("flow", "class_1_probability"),
     "autoencoder": ("counts", "reconstruction_mse"),
     "lstm": ("sequence", "mean_next_event_nll"),
 }
 MODELS = BASELINES | NEURAL
 SKLEARN = {"logistic", "forest", "isolation"}
+
+
+def suite(name):
+    if name == "transformer":
+        return "transformer-v1"
+    return "deep-v1" if name in NEURAL else "classical-v1"
 
 
 def save_model(out: Path, name, model, threshold, features, split, config):

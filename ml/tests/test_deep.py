@@ -6,7 +6,7 @@ import pytest
 import torch
 from fastapi.testclient import TestClient
 
-from ml.artifacts import NEURAL, predict, restore, save_model
+from ml.artifacts import NEURAL, predict, restore, save_model, suite
 from ml.common import BASE, FEATURE_VERSION, WINDOW, flow_vector, prepare
 from ml.data import fit_features
 from ml.deep import fit, require_baselines
@@ -20,6 +20,7 @@ FLOW = {"duration": 3, "protocol": "tcp", "flag": "SF", "src_bytes": 10, "dst_by
 def setup():
     torch.set_num_threads(1)
     cfg = json.loads((BASE / "configs/deep.json").read_text())
+    cfg.update(json.loads((BASE / "configs/transformer.json").read_text()))
     for name in NEURAL:
         cfg[name]["epochs"] = 2
     features = fit_features(
@@ -60,7 +61,9 @@ def test_reproducible_fit_and_reload(setup, tmp_path, name):
     if name != "mlp":
         # Positive examples may not influence a normal-only fit or checkpoint choice.
         for s in ("train", "validation"):
-            data[s + "_" + NEURAL[name][0]][1::2] = 0
+            data[s + "_" + NEURAL[name][0]][1::2] = (
+                1  # Unknown events are valid inputs, padding-only rows are not.
+            )
     assert fit(name, data, features, cfg)[1] == history
     version = save_model(tmp_path, name, model, 0.5, features, "fixture", cfg)
     _, loaded = restore(tmp_path / name, version)
@@ -71,12 +74,14 @@ def test_reproducible_fit_and_reload(setup, tmp_path, name):
 @pytest.fixture
 def service(setup, tmp_path, monkeypatch):
     cfg, features = setup
-    root = tmp_path / "deep-v1"
-    root.mkdir()
+    root = tmp_path
     pins = {}
     for name in NEURAL:
         model = make_model(name, features, cfg[name]).eval()
-        pins[name] = save_model(root, name, model, 0.5, features, "unit", cfg)
+        (root / suite(name)).mkdir(exist_ok=True)
+        pins[name] = save_model(
+            root / suite(name), name, model, 0.5, features, "unit", cfg
+        )
     monkeypatch.setenv("SIEM_INFERENCE_TOKEN", "T" * 48)
     monkeypatch.setenv("SIEM_MODEL_ROOT", str(tmp_path))
     monkeypatch.setenv("SIEM_MODEL_PINS", json.dumps(pins))
@@ -156,7 +161,7 @@ def test_scoring_matches_offline(service):
             result = res.json()
             assert result["unknown_tokens"] == (0 if name == "mlp" else WINDOW)
             assert result["model_version"] == version
-            meta, model = restore(root / name, version)
+            meta, model = restore(root / suite(name) / name, version)
             x = prepare(
                 [FLOW] if name == "mlp" else [["unseen"] * WINDOW],
                 meta["features"],
@@ -170,7 +175,7 @@ def test_scoring_matches_offline(service):
 
 def test_unavailable_model_no_substitution(service):
     root, pins, headers = service
-    (root / "mlp" / "weights").write_bytes(b"corrupt")
+    (root / "deep-v1" / "mlp" / "weights").write_bytes(b"corrupt")
     with TestClient(create_app(), headers=headers) as client:
         assert client.get("/ready").status_code == 503
         res = client.post("/v1/score", json=payload("mlp", pins["mlp"]))
@@ -196,9 +201,40 @@ def test_same_width_wrong_feature_order_is_rejected(service):
     from ml.common import digest
 
     root, _, _ = service
-    path = root / "mlp" / "manifest.json"
+    path = root / "deep-v1" / "mlp" / "manifest.json"
     manifest = json.loads(path.read_text())
     manifest["features"]["protocols"].reverse()
     path.write_text(json.dumps(manifest))
     with pytest.raises(ValueError, match="Incompatible feature"):
         restore(path.parent, digest(path.read_bytes()))
+
+
+def test_encoder_mask_positions_padding_and_oov(setup):
+    from ml.networks import costs
+
+    cfg, features = setup
+    torch.manual_seed(42)
+    model = make_model("transformer", features, cfg["transformer"]).eval()
+    tokens = torch.tensor([[3, 1, 3, 3, 1, 3, 3, 1]])
+    future = tokens.clone()
+    future[:, 4:] = 1
+    with torch.inference_mode():
+        prefix = model(tokens)[:, :4]
+        torch.testing.assert_close(prefix, model(future)[:, :4], rtol=0, atol=0)
+        assert not torch.equal(prefix[:, 0], prefix[:, 2])
+        padded = torch.nn.functional.pad(tokens, (0, 56))
+        torch.testing.assert_close(
+            costs("transformer", model, padded),
+            costs("transformer", model, tokens),
+            rtol=1e-5,
+            atol=1e-6,
+        )
+        assert torch.isfinite(
+            costs("transformer", model, torch.ones_like(tokens))
+        ).all()
+        with pytest.raises(ValueError, match="padded"):
+            model(torch.tensor([[3, 0, 1]]))
+        with pytest.raises(ValueError, match="context"):
+            model(torch.ones((1, 65), dtype=torch.long))
+        with pytest.raises(ValueError, match="target"):
+            costs("transformer", model, torch.tensor([[3, 0, 0]]))
