@@ -1,19 +1,16 @@
-# SIEM 3.0 — instructions for Codex and coding agents
+# SIEM 3.0 expanded — Codex instructions
 
-Read `SIEM_DEVELOPMENT_PLAN.md` before editing. This is an AI-first migration of `pratikyelwande/SIEM`. The plan is authoritative for scope.
+Read SIEM_DEVELOPMENT_PLAN.md and CODEX_FIRST_TASK.md before editing. This is an AI-first migration of the existing private SIEM repository; use the expanded branch, not main. Follow phase gates. 
 
-## Non-negotiable architecture
-- Python endpoint agent, Django/DRF application backend, internal FastAPI inference/RAG, React/TypeScript UI, PostgreSQL and OpenSearch. Reuse the existing React design system and compatible UI; replace mocks with real APIs incrementally.
-- No Go agent, Java backend, MongoDB or Docker in the new runtime. Preserve existing legacy files/history until user authorizes removal. Native Linux setup with Python virtual environments. No mandatory GPU, paid LLM, Redis/Celery, Kubernetes or Docker. Optional dependencies need an explicit reason.
-- Train and evaluate actual ML/DL models offline; no fabricated metrics or placeholder predictions presented as real. Keep inference schemas typed/versioned and train/test preprocessing consistent. Do not hide model/service failures.
-- Treat logs and retrieved documents as untrusted. Authenticate agent/API calls, authorize per object, redact secrets, enforce retrieval scopes and cite real evidence. Python agent runs approved read-only operations only: no arbitrary shell execution; subprocess argument lists, shell=False, validation, timeouts. No LLM-controlled OS commands, autonomous remediation, or unauthorized scans.
+## Architecture and constraints
+- Python agent, Django/DRF application API, private FastAPI inference and RAG, PostgreSQL application state, OpenSearch event/knowledge search, existing React/TypeScript/Vite frontend. Native Linux and CPU-first; no required Docker, Java, Go, MongoDB, paid LLM, GPU, Redis, Celery or Kubernetes. Preserve legacy files/history.
+- Train real ML/DL models with reproducible datasets, split/preprocessing versions, evaluation and actual metrics. Model failures and unavailable data must be visible. RAG must cite authorized evidence and abstain when insufficient; no training an LLM from scratch. Candidate retraining may be automatic but promotion is human-approved, versioned, reversible and independently evaluated. No training on unreviewed predictions as labels.
+- Stable authenticated agent identity independent of IP/MAC. Read-only collectors by default. Only authorized isolated lab network diagnostics/configuration tests, explicit local approval, narrowly scoped helper, finite bounds, rollback, audit. No general remote shell, evasion/anonymity optimization, unrestricted commands, autonomous changes/remediation, unauthorized scans or packet payload collection by default. LLM never executes commands or changes configuration. Treat telemetry and retrieved content as untrusted; redact secrets; enforce object access before retrieval.
+- Minimalist functional UI, retain existing components as appropriate. No fake data or success indicators outside explicitly labeled fixtures. Backend enforces all permissions.
 
-## Workflow
-1. Read existing instructions; inspect git status/branches, current source and local changes. Compare `main` and `Pratik` without blindly merging. Preserve user work. Use reviewed feature branch; do not push/merge/delete legacy files without explicit permission.
-2. Work only on the requested phase and the smallest testable vertical slice. Before coding, describe actual repo state and proposed changes. Keep code simple, typed, modular and tested; avoid unrelated refactors or adding dependencies without reason.
-3. Run relevant actual tests, migrations checks, lint/typecheck/build as appropriate; report commands, outcomes, failures and unverified assumptions. Update docs, schemas, model cards and setup scripts. Do not label untested work complete.
-4. Pin compatible dependencies, keep secrets/raw datasets/checkpoints out of git, record reproducible dataset splits/configs and artifact hashes. No untrusted pickle loading. Use fixture tests without downloading large models. Keep services private by default.
-5. End each task with files changed, tests run, actual results, remaining risks and next phase. Stop at phase boundary. Explain important design/training choices to the developer.
-
-## First task: Phase 0 then Phase 1
-Audit actual checkout and branch diff; document baseline test/build status and blockers. Scaffold native Django/DRF + PostgreSQL alongside legacy code. Add custom user before migrations, tested browser auth and permissions, agent registry/interface models, and repair existing frontend auth contract. Use same-origin secure session/CSRF by default; document development proxy and environment examples. Add portable setup commands and tests. Do not implement AI, Python collector transport, or ingestion yet; these are subsequent phases. No live database migration, deletion, push or merge. Stop after Phase 1 acceptance criteria or report blockers.
+## Work protocol
+1. Inspect actual checkout, git status, branch history, existing instructions and source. Preserve uncommitted user work. Do not blindly merge main/Pratik or overwrite files. Do not change branches if it risks local work; report blocker.
+2. Work on only the requested phase. Before editing, present actual repo state, scope, intended files and tests. Use smallest testable vertical slice, typed contracts and migrations; no unnecessary dependencies or premature services.
+3. Run actual relevant tests, migration checks, lint/typecheck/build and record outcomes, including failure. Do not claim tests ran if they did not. Update docs/phase-reports and setup/runbooks as needed. Keep secrets, data, raw packet captures and checkpoints out of git; use trusted model artifacts and fixture tests without large downloads.
+4. Stop at phase gate; report files changed, exact commands/results, risks, missing prerequisites and next task. Do not push, merge, delete legacy files, migrate live data, run live network configuration or access external paid providers without explicit authorization.
+5. First task is Phase 0 only (audit and baseline report). Do not scaffold Phase 1 yet. See CODEX_FIRST_TASK.md.
