@@ -1,5 +1,6 @@
 from agents.auth import AgentKey, locked_agent
 from agents.views import visible
+from detection.queue import enqueue
 from django.db import transaction
 from django.db.models import Count
 from django.utils import timezone
@@ -50,6 +51,8 @@ def batch(request):
             if not created and any(item.document[k] != v for k, v in event.items()):
                 transaction.set_rollback(True)
                 return Response({"detail": "Conflicting event ID."}, status=409)
+            if created:
+                enqueue(item)
             accepted += int(created)
     return Response(
         {"accepted": accepted, "duplicates": len(documents) - accepted}, status=202

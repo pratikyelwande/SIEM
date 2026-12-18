@@ -25,7 +25,7 @@ python services/django/manage.py migrate
 python services/django/manage.py runserver 127.0.0.1:8000
 ```
 
-In another terminal run `cd frontend && npm ci --ignore-scripts && npm run dev`. Use http://127.0.0.1:5173 and keep the same hostname. Vite proxies /api to Django with the original Host header. The browser uses same-origin session cookies. Set SIEM_HTTPS=1 for secure cookies under HTTPS. Do not expose either dev server to a public network.
+In another terminal run `cd frontend && npm ci --ignore-scripts && npm run dev`. Use http://127.0.0.1:5173 and keep the same hostname. Vite proxies /api to Django with the original Host header. The browser uses same-origin session cookies. If port 8000 is busy, use another loopback port in runserver and export the matching SIEM_DJANGO_PORT in both the Vite and smoke-test shells. Set SIEM_HTTPS=1 for secure cookies under HTTPS. Do not expose either dev server to a public network.
 
 Create an account on the sign-in page. A trusted local operator with the same database environment grants a role after independently verifying the account owner. Replace the illustrative address and workspace.
 
@@ -83,7 +83,7 @@ Each invocation sends a scoped heartbeat. With a running worker, open **Events**
 
 The default state directory is ~/.local/state/siem-agent. Pass --state PATH consistently to use another. Its local SQLite file stores UUID, token, cursor and queued sanitized messages with mode 0600. It is not encrypted. Restrict access and back it up privately. PostgreSQL remains the application database. Avoid concurrent collectors sharing an identity.
 
-On an explicitly approved Linux machine only, use `python -m python_agent --auth-log /path/to/permitted/auth.log --watch` against an ordinary UTF-8 file readable by the current user. Start at byte zero. Each complete line is a generic info-level auth.log observation timestamped by the collector, without inferring a successful or failed login. Reads stop before partial lines. An inode change or observed truncation starts a new stream. Very fast rotation, copy-truncate and unread data in old files can cause loss. Review consent and source-specific sanitization first. Keyword redaction is conservative, can mask ordinary messages and cannot detect every secret.
+On an explicitly approved Linux machine only, use `python -m python_agent --auth-log /path/to/permitted/auth.log --watch` against an ordinary UTF-8 file readable by the current user. Start at byte zero. The linux-file-2 parser timestamps each record at collection and recognizes common sshd and sshd-session Failed or Accepted messages for password, publickey and keyboard-interactive. It classifies before keyword redaction. Other lines remain generic auth.log observations. Historical files read rapidly can produce artificial bursts. Reads stop before partial lines. An inode change or observed truncation starts a new stream. Very fast rotation, copy-truncate and unread data in old files can cause loss. Review consent and source-specific sanitization first. Keyword redaction is conservative, can mask ordinary messages and cannot detect every secret.
 
 ## Recovery and limits
 
@@ -100,3 +100,53 @@ From the repository root run `python -m unittest discover -s tests` for isolated
 ```sh
 SIEM_DISPOSABLE_TEST=yes python scripts/smoke_replay.py
 ```
+
+## Scoring and review
+
+Apply the detection and incidents migrations with the standard migrate command. Run one indexing worker and one scoring worker in separate terminals with the same Django database settings. Only newly accepted receipts enter detection. Existing events are never silently reprocessed. The rule runs without ML dependencies.
+
+For a disposable rule test, replay the following explicitly synthetic series on an enrolled test endpoint.
+
+```sh
+python -m python_agent --fixture tests/fixtures/auth-series.jsonl
+python services/django/manage.py index_events
+python services/django/manage.py score_events
+```
+
+The initial success clears any partial series. Each three consecutive failures within five minutes on the same agent and source produce one alert, giving two alerts in one incident. The rule resets on a success or clock regression, ignores unrelated log lines and drops expired failures. Collection timestamps, unrelated users on one host and bursty log imports limit interpretation. For continuous operation replace the one-shot invocations with `index_events --watch` and `score_events --watch`.
+
+For **benchmark replay only**, first follow [offline setup and training](ml/README.md) through Phase 5. The full regression uses the reviewed manifest SHA-256 in [the Phase 5 measurements](ml/transformer-v1.json). Verify the local manifest against that digest before testing. A different build or CPU can produce a different digest. Never bypass a mismatch. Keep the private bearer credential and pin in the worker and inference environments only. The web server, endpoint and Vite do not need them.
+
+From the project root in a shell with the Django environment active, set up the following temporary test configuration after reviewing the manifest. The AI process uses the separate CPU environment.
+
+```sh
+export SIEM_MODEL_ROOT="$PWD/.local"
+export SIEM_TRANSFORMER_VERSION=6977b0afd7ec0cd8e7b9f946f5402eee5e0715ffa7fe2554e80cafd247177e53
+echo "$SIEM_TRANSFORMER_VERSION  .local/transformer-v1/transformer/manifest.json" | sha256sum -c -
+# Continue only on a verified match.
+export SIEM_MODEL_PINS="$(printf '{"transformer":"%s"}' "$SIEM_TRANSFORMER_VERSION")"
+export SIEM_INFERENCE_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1
+.local/ai-env/bin/python -m services.ai &
+inference_pid=$!
+# Wait for startup before running the probe.
+.local/ai-env/bin/python -m services.ai.smoke
+```
+
+Use the disposable setup from the previous section with both workers stopped. The smoke test controls the worker invocations, including a deliberate failure with a missing internal credential. Use a Python interpreter with Playwright available and Chromium on PATH. The subprocess command `python` must still resolve to the Django environment.
+
+```sh
+SIEM_DISPOSABLE_TEST=yes SIEM_INCIDENT_TEST=yes python scripts/smoke_replay.py
+kill "$inference_pid"
+unset SIEM_INFERENCE_TOKEN SIEM_TRANSFORMER_VERSION SIEM_MODEL_PINS SIEM_MODEL_ROOT
+```
+
+The test checks both the Loghub license and BGL digests, takes the final 400 records from the frozen sample and keeps only the timestamp, kind, component and first three alphabetic message terms. It replays each input twice. Do not mix this sparse research sample with real observations or represent the results as intrusion labels. See [data provenance and citation](ml/data-card.md).
+
+### Operator workflow and recovery
+
+- **Scoring** shows the state of complete windows, attempts and controlled errors. The agent, source and detector define each stream. Only fixture event types matching `bgl.KIND.COMPONENT` enter disjoint groups of eight. Receipt order determines grouping. Timestamps order events inside a group, preserving receipt order for ties. Up to seven benchmark or two authentication records may still await a window. There is no automatic backfill or partial prediction.
+- **Alerts** links each positive decision to the exact ordered, redacted PostgreSQL receipts already acknowledged by the indexer. A missing receipt blocks scoring or returns 503 on evidence retrieval. Restore from a matching backup. Scores are specific to each detector. A rule count and a mean negative log likelihood have different units.
+- **Incidents** groups alerts by the same stream and half-hour UTC bucket of window end. A new alert in a resolved bucket reopens it unassigned. Workspace analysts and admins can claim open work or submit feedback. The owner or an admin can release, resolve or reopen. Review history and audit timestamps persist. Feedback records user judgment. It never retrains or promotes a model.
+- The worker leases for 60 seconds. A restarted worker can reclaim an expired job. Five failed attempts exhaust automatic retries. After a failure restore any missing evidence or index delivery first, check the private service and version pin, then run `python services/django/manage.py score_events --retry-failed`. This local operator command requeues up to 100 failed jobs across the database, audits each job as a system action and processes up to 100 due jobs. Stop other workers during recovery. Existing version pins remain fixed. Check the dashboard for remaining work and repeat if necessary.
+- No automated expiry is enabled. Back up streams, jobs, evidence, incidents, activities and audit records together. Restrict access to the database, local command environment and job logs. Establish retention and operator attribution policies before using live data. On rollback stop workers and ingestion, keep the evidence stores intact and restore a matching application, database, index and trusted model version in isolation.

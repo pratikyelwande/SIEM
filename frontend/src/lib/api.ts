@@ -140,3 +140,133 @@ export async function searchEvents(
     await request("events/?" + params.toString(), undefined, signal),
   );
 }
+
+const uuid = z.string().uuid();
+const person = z.object({ id: z.number(), name: z.string() }).nullable();
+const origin = z.object({
+  agent_id: uuid,
+  agent_name: z.string(),
+  workspace_id: z.number(),
+  source: z.enum(["fixture", "linux.auth"]),
+  detector: z.enum(["auth_failures", "transformer"]),
+});
+const job = origin
+  .extend({
+    id: uuid,
+    observed: z.string(),
+    created: z.string(),
+    state: z.enum(["pending", "running", "complete", "failed"]),
+    attempts: z.number(),
+    error: z.string(),
+    version: z.string(),
+    feature_version: z.string(),
+    score_type: z.string(),
+    score: z.number().finite().nullable(),
+    threshold: z.number().finite().nullable(),
+    unknown_tokens: z.number().nullable(),
+    scored_at: z.string().nullable(),
+    rationale: z.string(),
+    event_ids: z.array(uuid).min(3).max(8),
+  })
+  .refine((j) =>
+    j.state === "complete"
+      ? j.score !== null && j.threshold !== null && !!j.scored_at
+      : j.score === null && j.threshold === null,
+  );
+const alert = z.object({
+  id: uuid,
+  incident_id: uuid,
+  created: z.string(),
+  severity: z.enum(["medium", "high"]),
+  job: job.refine((j) => j.state === "complete"),
+});
+const activity = z.object({
+  id: z.number(),
+  at: z.string(),
+  actor: person,
+  action: z.string(),
+  decision: z.string(),
+  note: z.string(),
+  alert_id: uuid.nullable(),
+});
+const incident = origin.extend({
+  id: uuid,
+  severity: z.enum(["medium", "high"]),
+  bucket: z.string(),
+  status: z.enum(["open", "investigating", "resolved"]),
+  owner: person,
+  created: z.string(),
+  updated: z.string(),
+  alert_count: z.number(),
+});
+const pageOf = <T extends z.ZodTypeAny>(item: T) =>
+  z.object({ count: z.number().int().nonnegative(), results: z.array(item) });
+const incidentDetail = incident.extend({ timeline: pageOf(activity) });
+const alertDetail = alert
+  .extend({ evidence: eventPage.shape.results })
+  .refine(
+    (row) =>
+      row.evidence.length === row.job.event_ids.length &&
+      row.evidence.every(
+        (e, i) =>
+          e.event_id === row.job.event_ids[i] &&
+          e.agent_id === row.job.agent_id &&
+          e.workspace_id === row.job.workspace_id,
+      ),
+  );
+export type IncidentDetail = z.infer<typeof incidentDetail>;
+export type ScoreJob = z.infer<typeof job>;
+export type ReviewAction = { request_id: string } & (
+  | { action: "claim" | "resolve" | "release" | "reopen" }
+  | {
+      action: "feedback";
+      decision: "confirmed" | "false_positive" | "uncertain";
+      note: string;
+    }
+);
+export const reviewApi = {
+  async jobs(page: number, state: string, signal: AbortSignal) {
+    const filter = state ? "&state=" + encodeURIComponent(state) : "";
+    return pageOf(job)
+      .extend({
+        counts: z.object({
+          pending: z.number(),
+          running: z.number(),
+          failed: z.number(),
+          complete: z.number(),
+        }),
+      })
+      .parse(
+        await request("scoring-jobs/?page=" + page + filter, undefined, signal),
+      );
+  },
+  async incidents(page: number, signal: AbortSignal) {
+    return pageOf(incident).parse(
+      await request("incidents/?page=" + page, undefined, signal),
+    );
+  },
+  async incident(id: string, page: number, signal: AbortSignal) {
+    return incidentDetail.parse(
+      await request(
+        "incidents/" + uuid.parse(id) + "/?page=" + page,
+        undefined,
+        signal,
+      ),
+    );
+  },
+  async alerts(page: number, signal: AbortSignal) {
+    return pageOf(alert).parse(
+      await request("alerts/?page=" + page, undefined, signal),
+    );
+  },
+  async alert(id: string, signal: AbortSignal) {
+    return alertDetail.parse(
+      await request("alerts/" + uuid.parse(id) + "/", undefined, signal),
+    );
+  },
+  async act(id: string, data: ReviewAction) {
+    return activity.parse(
+      await request("incidents/" + uuid.parse(id) + "/actions/", data),
+    );
+  },
+};

@@ -15,6 +15,8 @@ INSTALLED_APPS = [
     "accounts",
     "agents",
     "telemetry",
+    "detection",
+    "incidents",
 ]
 DATABASES = {
     "default": {

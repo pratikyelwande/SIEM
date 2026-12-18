@@ -52,6 +52,19 @@ def put(db, key, value):
     db.execute("INSERT OR REPLACE INTO settings VALUES (?,?)", (key, value))
 
 
+def auth_type(text):
+    # Match a daemon record prefix before redacting the message. Do not infer
+    # an outcome from unstructured user-supplied text elsewhere in a line.
+    match = re.match(
+        r"(?:(?:[A-Za-z]{3}\s+\d{1,2} \d{2}:\d{2}:\d{2}|\d{4}-\d{2}-\d{2}T\S+) [\w.-]+ )?"
+        r"sshd(?:-session)?(?:\[\d+\])?: (Failed|Accepted) (?:password|publickey|keyboard-interactive(?:/pam)?) for ",
+        text,
+    )
+    if not match:
+        return "auth.log"
+    return "auth.failure" if match[1] == "Failed" else "auth.success"
+
+
 def parse(raw, fixture):
     text = raw.decode("utf-8").strip()
     if fixture:
@@ -74,7 +87,7 @@ def parse(raw, fixture):
     else:
         row = {
             "observed_at_utc": datetime.now(UTC).isoformat(),
-            "event_type": "auth.log",
+            "event_type": auth_type(text),
             "severity": "info",
             "message": text,
             "attributes": {
@@ -127,7 +140,7 @@ def collect(db, path: Path, fixture: bool):
             row.update(
                 source=source,
                 event_id=event_id,
-                parser_version="linux-file-1",
+                parser_version="linux-file-1" if fixture else "linux-file-2",
                 schema_version="1",
             )
             db.execute(

@@ -54,7 +54,7 @@ Each training command accepts --config for a reviewed replacement of the matchin
 
 Scoring is private. Only load artifacts from a trusted run after checking the model card, feature definition, metrics, code revision and validation evidence. Review the SHA-256 of each manifest against a separately held version. A hash by itself does not establish trust. Skops archives can have different digests on repeat runs with equivalent predictions. Do not bypass checks, deserialize untrusted pickle files or obtain pins from an HTTP request.
 
-The service defaults to no models. SIEM_MODEL_PINS is an explicit JSON object mapping reviewed names to 64-character SHA-256 manifest digests. Each digest pins the threshold, feature state, configuration and weight hash. Supported names are majority, logistic, forest, frequency, bigram, isolation, mlp, autoencoder and lstm. Use a private random bearer secret. The following Bash example asks for one independently reviewed MLP version. It does not update any deployment registry.
+The service defaults to no models. SIEM_MODEL_PINS is an explicit JSON object mapping reviewed names to 64-character SHA-256 manifest digests. Each digest pins the threshold, feature state, configuration and weight hash. Supported names are majority, logistic, forest, frequency, bigram, isolation, mlp, autoencoder, lstm and transformer. Use a private random bearer secret. The following Bash example asks for one independently reviewed MLP version. It does not update any deployment registry.
 
 ```sh
 export SIEM_MODEL_ROOT="$PWD/.local"
@@ -73,7 +73,7 @@ The server binds only to 127.0.0.1:8010. The smoke command uses synthetic exampl
 
 ## HTTP contract
 
-The caller owns authorization and redaction. Do not expose the bearer token, model directory or this service to the frontend. No arbitrary files, commands, uploads, training operations or provider calls are accepted. Await a separate phase for application orchestration. Current Linux endpoint records do not contain the benchmark flow and BGL inputs.
+The caller owns authorization and redaction. Do not expose the bearer token, model directory or this service to the frontend. No arbitrary files, commands, uploads, training operations or provider calls are accepted. The [Phase 6 worker](../native.md#scoring-and-review) calls the Transformer only for BGL fixtures. Linux authentication observations use a separate rule.
 
 - GET /health is liveness only. Authenticated GET /ready returns the loaded model IDs and versions, feature version and any unavailable models. Empty or partial readiness returns 503.
 - POST /v1/score requires an Authorization header with the Bearer scheme and a JSON content length up to 131,072 bytes. Send schema_version "1", model_id, model_version, feature_version "flow5-bgl8-v1" and sample. The full typed contract is in services/ai/contracts.py. Generate its input schema offline with `python -c 'import json; from services.ai.contracts import ScoreRequest; print(json.dumps(ScoreRequest.model_json_schema(),indent=2))'`.

@@ -16,6 +16,21 @@ class AgentTests(unittest.TestCase):
         self.addCleanup(self.db.close)
         self.log = self.root / "auth.log"
 
+    def test_auth_outcomes_before_redaction(self):
+        self.log.write_text(
+            "Jan  2 03:04:05 host sshd[42]: Failed password for user\n"
+            "2026-01-01T00:00:00Z host sshd-session[7]: Accepted publickey for user\n"
+            "other[9]: untrusted sshd: Failed password for user\n"
+        )
+        collect(self.db, self.log, False)
+        events = pending(self.db)
+        self.assertEqual(
+            [e["event_type"] for e in events],
+            ["auth.failure", "auth.success", "auth.log"],
+        )
+        self.assertEqual(events[0]["message"], "[redacted]")
+        self.assertEqual(events[0]["parser_version"], "linux-file-2")
+
     def test_restart_spool_and_cursor(self):
         self.log.write_text("hello\npassword=hidden\nincomplete")
         collect(self.db, self.log, False)

@@ -30,6 +30,18 @@ export default function AppLayout() {
           <NavLink className="aria-[current=page]:text-teal-300" to="/events">
             Events
           </NavLink>
+          <NavLink className="aria-[current=page]:text-teal-300" to="/alerts">
+            Alerts
+          </NavLink>
+          <NavLink
+            className="aria-[current=page]:text-teal-300"
+            to="/incidents"
+          >
+            Incidents
+          </NavLink>
+          <NavLink className="aria-[current=page]:text-teal-300" to="/scoring">
+            Scoring
+          </NavLink>
           <span className="ml-auto text-zinc-400 truncate">{user?.name}</span>
           <button onClick={signOut}>Sign out</button>
         </nav>

@@ -66,7 +66,11 @@ with tempfile.TemporaryDirectory() as directory, sync_playwright() as pw:
     token = page.get_by_label("Token", exact=True).input_value()
     click("Dismiss credential")
     subprocess.run(
-        [*agent, "--enroll", "http://127.0.0.1:8000"],
+        [
+            *agent,
+            "--enroll",
+            f"http://127.0.0.1:{int(os.getenv('SIEM_DJANGO_PORT', '8000'))}",
+        ],
         input=token + "\n",
         text=True,
         check=True,
@@ -94,6 +98,10 @@ with tempfile.TemporaryDirectory() as directory, sync_playwright() as pw:
         "Fixture authentication failed for analyst", exact=False
     ).first.click()
     expect(page.locator("pre")).to_contain_text(identity)
+    if os.environ.get("SIEM_INCIDENT_TEST") == "yes":
+        from incident_replay import exercise
+
+        exercise(page, state, agent, identity)
     click("Sign out")
     page.get_by_role("button", name="Sign in").wait_for()
     print(

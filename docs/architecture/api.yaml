@@ -181,8 +181,144 @@ paths:
                             ingested_at_utc: {type: string, format: date-time}
         '404': {description: Agent hidden or absent}
         '503': {description: Search unavailable or incomplete}
+  /scoring-jobs/:
+    get:
+      description: Workspace members. Latest jobs first, 25 per page. Counts ignore the state filter.
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {name: state, in: query, schema: {$ref: '#/components/schemas/JobState'}}
+      responses:
+        '200':
+          description: Incomplete work has null scores. An error may describe a retry in progress.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [count, counts, results]
+                properties:
+                  count: {type: integer}
+                  counts:
+                    type: object
+                    required: [pending, running, failed, complete]
+                    additionalProperties: {type: integer}
+                  results: {type: array, items: {$ref: '#/components/schemas/ScoreJob'}}
+  /alerts/:
+    get:
+      parameters: [{$ref: '#/components/parameters/Page'}]
+      responses:
+        '200':
+          description: Alerts visible to this member, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [count, results]
+                properties:
+                  count: {type: integer}
+                  results: {type: array, items: {$ref: '#/components/schemas/Alert'}}
+  /alerts/{id}/:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      responses:
+        '200':
+          description: Redacted event receipts in the order used for scoring
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/Alert'}
+                  - type: object
+                    required: [evidence]
+                    properties:
+                      evidence:
+                        type: array
+                        minItems: 3
+                        maxItems: 8
+                        items:
+                          allOf:
+                            - {$ref: '#/components/schemas/EventFields'}
+                            - type: object
+                              required: [agent_id, workspace_id, ingested_at_utc]
+                              properties:
+                                agent_id: {type: string, format: uuid}
+                                workspace_id: {type: integer}
+                                ingested_at_utc: {type: string, format: date-time}
+        '404': {description: Hidden or absent alert}
+        '503': {description: Incomplete scoring evidence}
+  /incidents/:
+    get:
+      parameters: [{$ref: '#/components/parameters/Page'}]
+      responses:
+        '200':
+          description: Incidents visible to this member, most recently updated first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [count, results]
+                properties:
+                  count: {type: integer}
+                  results: {type: array, items: {$ref: '#/components/schemas/Incident'}}
+  /incidents/{id}/:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      parameters: [{$ref: '#/components/parameters/Page'}]
+      responses:
+        '200':
+          description: Incident and newest timeline entries first. Follow alert_id to evidence.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/Incident'}
+                  - type: object
+                    required: [timeline]
+                    properties:
+                      timeline:
+                        type: object
+                        required: [count, results]
+                        properties:
+                          count: {type: integer}
+                          results: {type: array, items: {$ref: '#/components/schemas/Activity'}}
+        '404': {description: Hidden or absent incident}
+  /incidents/{id}/actions/:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      description: Any member can claim an open incident or provide feedback. Only its owner or an admin can release or resolve an investigation or reopen a resolved incident.
+      security: [{session: [], csrf: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [action, request_id]
+                  properties:
+                    action: {type: string, enum: [claim, release, resolve, reopen]}
+                    request_id: {type: string, format: uuid}
+                - type: object
+                  additionalProperties: false
+                  required: [action, request_id, decision]
+                  properties:
+                    action: {type: string, enum: [feedback]}
+                    request_id: {type: string, format: uuid}
+                    decision: {type: string, enum: [confirmed, false_positive, uncertain]}
+                    note: {type: string, maxLength: 500}
+      responses:
+        '200':
+          description: Saved entry. An identical normalized retry by the same user returns the original entry.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Activity'}
+        '400': {description: Invalid action or feedback}
+        '403': {description: CSRF failure or another analyst owns the incident}
+        '404': {description: Hidden or absent incident}
+        '409': {description: Conflicting request ID or invalid transition}
 components:
   parameters:
+    Page: {name: page, in: query, description: 25 rows per page, schema: {type: integer, minimum: 1, maximum: 10000, default: 1}}
     Id: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
   securitySchemes:
     session: {type: apiKey, in: cookie, name: sessionid}
@@ -259,3 +395,77 @@ components:
             host: {type: string, maxLength: 128}
             service: {type: string, maxLength: 128}
             time_basis: {type: string, maxLength: 128}
+    JobState:
+      type: string
+      enum: [pending, running, complete, failed]
+    Origin:
+      type: object
+      required: [agent_id, agent_name, workspace_id, source, detector]
+      properties:
+        agent_id: {type: string, format: uuid}
+        agent_name: {type: string}
+        workspace_id: {type: integer}
+        source: {type: string, enum: [fixture, linux.auth]}
+        detector: {type: string, enum: [transformer, auth_failures]}
+    ScoreJob:
+      allOf:
+        - {$ref: '#/components/schemas/Origin'}
+        - type: object
+          required: [id, observed, created, state, attempts, error, version, feature_version, score, threshold, score_type, unknown_tokens, scored_at, rationale, event_ids]
+          properties:
+            id: {type: string, format: uuid}
+            observed: {type: string, format: date-time}
+            created: {type: string, format: date-time}
+            state: {$ref: '#/components/schemas/JobState'}
+            attempts: {type: integer}
+            error: {type: string}
+            version: {type: string}
+            feature_version: {type: string}
+            score: {type: number, nullable: true}
+            threshold: {type: number, nullable: true}
+            score_type: {type: string}
+            unknown_tokens: {type: integer, nullable: true}
+            scored_at: {type: string, format: date-time, nullable: true}
+            rationale: {type: string}
+            event_ids: {type: array, minItems: 3, maxItems: 8, items: {type: string, format: uuid}}
+    Alert:
+      type: object
+      required: [id, incident_id, created, severity, job]
+      properties:
+        id: {type: string, format: uuid}
+        incident_id: {type: string, format: uuid}
+        created: {type: string, format: date-time}
+        severity: {type: string, enum: [medium, high]}
+        job: {$ref: '#/components/schemas/ScoreJob'}
+    Person:
+      type: object
+      nullable: true
+      required: [id, name]
+      properties:
+        id: {type: integer}
+        name: {type: string}
+    Incident:
+      allOf:
+        - {$ref: '#/components/schemas/Origin'}
+        - type: object
+          required: [id, bucket, created, updated, owner, severity, status, alert_count]
+          properties:
+            id: {type: string, format: uuid}
+            bucket: {type: string, format: date-time, description: Start of the half-hour UTC interval}
+            created: {type: string, format: date-time}
+            updated: {type: string, format: date-time}
+            severity: {type: string, enum: [medium, high]}
+            owner: {$ref: '#/components/schemas/Person'}
+            status: {type: string, enum: [open, investigating, resolved]}
+            alert_count: {type: integer}
+    Activity:
+      type: object
+      required: [id, at, actor, action, alert_id, decision, note]
+      properties:
+        id: {type: integer}
+        at: {type: string, format: date-time}
+        actor: {$ref: '#/components/schemas/Person'}
+        action: {type: string, enum: [created, correlated, reopened, claim, release, resolve, reopen, feedback]}
+        alert_id: {type: string, format: uuid, nullable: true}
+        decision: {type: string, enum: ['', confirmed, false_positive, uncertain]}
+        note: {type: string, maxLength: 500}
