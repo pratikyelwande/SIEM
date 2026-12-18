@@ -1,3 +1,5 @@
+> **Expanded v3 development** — Follow [native setup](docs/native.md) and [API contracts](docs/architecture/api.yaml). The instructions below describe the legacy project and should not be used on this branch.
+
 # SIEM
 A lightweight SIEM system built with Express.js and React.js. It collects logs, performs port scans, and displays real-time security data on a dashboard. Designed to simplify network monitoring and threat detection, enabling quick responses to vulnerabilities.
 

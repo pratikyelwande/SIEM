@@ -1,0 +1,241 @@
+{
+  "config": {
+    "autoencoder": {
+      "batch": 32,
+      "epochs": 45,
+      "hidden": 32,
+      "latent": 8,
+      "lr": 0.005
+    },
+    "latency_trials": 60,
+    "lstm": {
+      "batch": 32,
+      "embedding": 16,
+      "epochs": 30,
+      "hidden": 32,
+      "lr": 0.004
+    },
+    "mlp": {
+      "batch": 512,
+      "epochs": 24,
+      "hidden": 48,
+      "lr": 0.003
+    },
+    "seed": 31415
+  },
+  "models": {
+    "autoencoder": {
+      "baseline_macro_f1": {
+        "isolation": 0.6279761904761905
+      },
+      "name": "autoencoder",
+      "parameter_count": 4744,
+      "reload_verified": true,
+      "resources": {
+        "fit_seconds": 0.6377871109998523,
+        "p95_ms": 1.1255452499999983,
+        "peak_process_mib": 401.67578125
+      },
+      "score_type": "reconstruction_mse",
+      "selected_epoch": 19,
+      "selected_validation_loss": 0.010710636153817177,
+      "test": {
+        "average_precision": 0.16509176088180744,
+        "classes": [
+          {
+            "f1": 0.8764044943820225,
+            "precision": 0.78,
+            "recall": 1.0,
+            "support": 39
+          },
+          {
+            "f1": 0.0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "support": 11
+          }
+        ],
+        "false_alerts_per_host_day": null,
+        "false_positive_rate": 0.0,
+        "fn": 11,
+        "fp": 0,
+        "fp_per_sampled_window_end_day": 0.0,
+        "macro_f1": 0.43820224719101125,
+        "median_window_delay_s": null,
+        "pr_auc": 0.2346411128623565,
+        "tn": 39,
+        "tp": 0
+      },
+      "threshold": 0.017713781446218494,
+      "validation": {
+        "average_precision": 0.16136271985831616,
+        "classes": [
+          {
+            "f1": 0.8764044943820225,
+            "precision": 0.78,
+            "recall": 1.0,
+            "support": 39
+          },
+          {
+            "f1": 0.0,
+            "precision": 0.0,
+            "recall": 0.0,
+            "support": 11
+          }
+        ],
+        "false_alerts_per_host_day": null,
+        "false_positive_rate": 0.0,
+        "fn": 11,
+        "fp": 0,
+        "macro_f1": 0.43820224719101125,
+        "pr_auc": 0.147023526273007,
+        "tn": 39,
+        "tp": 0
+      },
+      "version": "7eb4a20ec355a2e6dc4031dd1cda657d3e20cec8dfb60bdc113bc35400dd0ec2"
+    },
+    "lstm": {
+      "baseline_macro_f1": {
+        "bigram": 0.4476933073424301,
+        "frequency": 0.43820224719101125
+      },
+      "name": "lstm",
+      "parameter_count": 9536,
+      "reload_verified": true,
+      "resources": {
+        "fit_seconds": 0.9431543509999756,
+        "p95_ms": 0.9984587499999997,
+        "peak_process_mib": 411.89453125
+      },
+      "score_type": "mean_next_event_nll",
+      "selected_epoch": 3,
+      "selected_validation_loss": 4.028907775878906,
+      "test": {
+        "average_precision": 0.2948914049926593,
+        "classes": [
+          {
+            "f1": 0.8433734939759037,
+            "precision": 0.7954545454545454,
+            "recall": 0.8974358974358975,
+            "support": 39
+          },
+          {
+            "f1": 0.23529411764705882,
+            "precision": 0.3333333333333333,
+            "recall": 0.18181818181818182,
+            "support": 11
+          }
+        ],
+        "false_alerts_per_host_day": null,
+        "false_positive_rate": 0.10256410256410256,
+        "fn": 9,
+        "fp": 4,
+        "fp_per_sampled_window_end_day": 0.21052631578947367,
+        "macro_f1": 0.5393338058114813,
+        "mean_next_event_nll": 4.0811052322387695,
+        "median_window_delay_s": 148172.5,
+        "pr_auc": 0.2830907077436076,
+        "tn": 35,
+        "tp": 2
+      },
+      "threshold": 4.13363790512085,
+      "validation": {
+        "average_precision": 0.29136025486271566,
+        "classes": [
+          {
+            "f1": 0.7945205479452054,
+            "precision": 0.8529411764705882,
+            "recall": 0.7435897435897436,
+            "support": 39
+          },
+          {
+            "f1": 0.4444444444444444,
+            "precision": 0.375,
+            "recall": 0.5454545454545454,
+            "support": 11
+          }
+        ],
+        "false_alerts_per_host_day": null,
+        "false_positive_rate": 0.2564102564102564,
+        "fn": 5,
+        "fp": 10,
+        "macro_f1": 0.6194824961948249,
+        "pr_auc": 0.2632401924052159,
+        "tn": 29,
+        "tp": 6
+      },
+      "version": "034a70ba40dc75939949c4b860651f3a875f9453c7c178ef1a401f88a1fef488"
+    },
+    "mlp": {
+      "baseline_macro_f1": {
+        "forest": 0.9303277065416404,
+        "logistic": 0.7220230209181627,
+        "majority": 0.49729634677100276
+      },
+      "name": "mlp",
+      "parameter_count": 2090,
+      "reload_verified": true,
+      "resources": {
+        "fit_seconds": 8.527852532000907,
+        "p95_ms": 0.34661749999999986,
+        "peak_process_mib": 401.67578125
+      },
+      "score_type": "class_1_probability",
+      "selected_epoch": 14,
+      "selected_validation_loss": 0.043116603046655655,
+      "test": {
+        "average_precision": 0.8719868343913555,
+        "classes": [
+          {
+            "f1": 0.9979660417403609,
+            "precision": 0.9983191790516631,
+            "recall": 0.9976131541725601,
+            "support": 11312
+          },
+          {
+            "f1": 0.8188976377952756,
+            "precision": 0.7938931297709924,
+            "recall": 0.8455284552845529,
+            "support": 123
+          }
+        ],
+        "false_alerts_per_host_day": null,
+        "false_positive_rate": 0.002386845827439887,
+        "fn": 19,
+        "fp": 27,
+        "macro_f1": 0.9084318397678182,
+        "pr_auc": 0.8715129909645262,
+        "tn": 11285,
+        "tp": 104
+      },
+      "threshold": 0.9559909105300903,
+      "validation": {
+        "average_precision": 0.9308053925205204,
+        "classes": [
+          {
+            "f1": 0.9984264712493818,
+            "precision": 0.998920474991004,
+            "recall": 0.9979329558731015,
+            "support": 11127
+          },
+          {
+            "f1": 0.8797250859106529,
+            "precision": 0.847682119205298,
+            "recall": 0.9142857142857143,
+            "support": 140
+          }
+        ],
+        "false_alerts_per_host_day": null,
+        "false_positive_rate": 0.002067044126898535,
+        "fn": 12,
+        "fp": 23,
+        "macro_f1": 0.9390757785800173,
+        "pr_auc": 0.9305520981048356,
+        "tn": 11104,
+        "tp": 128
+      },
+      "version": "627915c05b0817fea8e0acf26a71a991c09b78191612f28580e8fdfc7c69a8a6"
+    }
+  },
+  "split": "3589cb150e82e45faf43377ec8496de7d433fd475a48a13fed0fab7b83e0f601"
+}

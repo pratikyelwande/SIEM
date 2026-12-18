@@ -21,7 +21,7 @@ const SeverityIcon = ({ severity }: { severity: string }) => {
 };
 
 interface LogDetailViewProps {
-  log: any;
+  log: { severity:string; message:string; timestamp:Date; source:string; sourceIp:string; id:string; details:object };
 }
 
 export const LogDetailView = ({ log }: LogDetailViewProps) => {

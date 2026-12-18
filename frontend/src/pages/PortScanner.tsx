@@ -209,7 +209,7 @@ export default function PortScanner() {
                     );
                   }
 
-                  return scheduledScans.slice(0, 3).map((scan: any) => (
+                  return scheduledScans.slice(0, 3).map((scan: {id:string; name:string; profile:string; target:string; status:string}) => (
                     <div 
                       key={scan.id}
                       className="schedule-item animate-hover-rise flex justify-between items-center"

@@ -1,0 +1,20 @@
+{
+  "kdd.gz": {
+    "url": "https://ndownloader.figshare.com/files/5976042",
+    "sha256": "8045aca0d84e70e622d1148d7df782496f6333bf6eb979a1b0837c42a9fd9561",
+    "source": "https://doi.org/10.24432/C51C7N",
+    "license": "CC BY 4.0",
+    "description": "UCI KDD Cup 1999 10 percent subset, scikit-learn mirror"
+  },
+  "LOGHUB-LICENSE": {
+    "url": "https://raw.githubusercontent.com/logpai/loghub/master/LICENSE",
+    "sha256": "9ffa6ae259833cdc6e7ed8a0219fec72ef6455fb457b3c44096cb1ac1f0696d4"
+  },
+  "bgl.log": {
+    "url": "https://raw.githubusercontent.com/logpai/loghub/master/BGL/BGL_2k.log",
+    "sha256": "2a819ea540909db682005c9cf948387a40729b5c2e9f19d430e29ce704825496",
+    "source": "https://github.com/logpai/loghub/tree/master/BGL",
+    "license": "Research or academic use, keep LOGHUB-LICENSE and cite Loghub",
+    "description": "BGL 2k sample, not a continuous telemetry feed"
+  }
+}

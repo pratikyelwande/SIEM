@@ -1,0 +1,20 @@
+{
+  "settings": {"number_of_shards": 1, "number_of_replicas": 0},
+  "mappings": {
+    "dynamic": "strict",
+    "properties": {
+      "event_id": {"type": "keyword"},
+      "workspace_id": {"type": "long"},
+      "agent_id": {"type": "keyword"},
+      "schema_version": {"type": "keyword"},
+      "parser_version": {"type": "keyword"},
+      "observed_at_utc": {"type": "date"},
+      "ingested_at_utc": {"type": "date"},
+      "source": {"type": "keyword"},
+      "event_type": {"type": "keyword"},
+      "severity": {"type": "keyword"},
+      "message": {"type": "text"},
+      "attributes": {"type": "object", "enabled": false}
+    }
+  }
+}

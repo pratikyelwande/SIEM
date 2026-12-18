@@ -12,7 +12,7 @@ interface LogData {
   sourceIp: string;
   severity: string;
   message: string;
-  details: any;
+  details: object;
 }
 
 interface LogChartProps {
@@ -117,10 +117,10 @@ export const LogChart = ({ logs }: LogChartProps) => {
                       <div className="text-xs font-medium">Timestamp:</div>
                       <div className="text-xs">{format(payload[0].payload.timestamp, 'MMM d, HH:mm')}</div>
                       
-                      {payload.map((entry: any) => (
-                        <React.Fragment key={entry.dataKey}>
-                          <div className="text-xs font-medium capitalize">{entry.dataKey}:</div>
-                          <div className="text-xs">{entry.value} logs</div>
+                      {payload.map((entry) => (
+                        <React.Fragment key={String(entry.dataKey)}>
+                          <div className="text-xs font-medium capitalize">{String(entry.dataKey)}:</div>
+                          <div className="text-xs">{String(entry.value)} logs</div>
                         </React.Fragment>
                       ))}
                     </div>

@@ -1,0 +1,7 @@
+{
+  "seed": 31415,
+  "latency_trials": 60,
+  "mlp": {"epochs": 24, "batch": 512, "lr": 0.003, "hidden": 48},
+  "autoencoder": {"epochs": 45, "batch": 32, "lr": 0.005, "hidden": 32, "latent": 8},
+  "lstm": {"epochs": 30, "batch": 32, "lr": 0.004, "hidden": 32, "embedding": 16}
+}

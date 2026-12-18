@@ -13,7 +13,7 @@ const PublicRoute = ({ restrictedWhenAuth = false }: PublicRouteProps) => {
   // If authenticated and route is restricted, redirect to dashboard
   if (isAuthenticated && restrictedWhenAuth) {
     // Get the intended destination or default to dashboard
-    const from = (location.state as { from?: { pathname: string } })?.from?.pathname || '/dashboard';
+    const from = (location.state as { from?: { pathname: string } })?.from?.pathname || '/agents';
     return <Navigate to={from} replace />;
   }
 

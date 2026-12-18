@@ -114,7 +114,7 @@ const LogAnalyzer = () => {
   const [searchTerm, setSearchTerm] = useState("");
   const [sourceFilter, setSourceFilter] = useState<string>("all");
   const [severityFilter, setSeverityFilter] = useState<string>("all");
-  const [selectedLog, setSelectedLog] = useState<any | null>(null);
+  const [selectedLog, setSelectedLog] = useState<(typeof LOGS)[number] | null>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [page, setPage] = useState(1);
   const logsPerPage = 5;
@@ -138,7 +138,7 @@ const LogAnalyzer = () => {
   );
 
   // Open log details drawer
-  const handleLogClick = (log: any) => {
+  const handleLogClick = (log: (typeof LOGS)[number]) => {
     setSelectedLog(log);
     setIsDrawerOpen(true);
   };
