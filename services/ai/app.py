@@ -18,6 +18,8 @@ from ml.artifacts import MODELS, predict, restore, suite
 from ml.common import FEATURE_VERSION, prepare, signature
 
 from .contracts import Flow, Score, ScoreRequest
+from .investigation import Answer, investigate, run_private
+from .retrieval import Embeddings, EmbedRequest, Question, embed
 
 LOG = logging.getLogger("siem.inference")
 MAX_BODY = 131072
@@ -80,7 +82,12 @@ def create_app():
                 api.state.errors[name] = type(exc).__name__
                 LOG.error("Failed to load %s (%s)", name, type(exc).__name__)
         api.state.slot = asyncio.Semaphore(1)
-        with ThreadPoolExecutor(max_workers=1) as pool:
+        api.state.rag_slot = asyncio.Semaphore(1)
+        with (
+            ThreadPoolExecutor(max_workers=1) as pool,
+            ThreadPoolExecutor(max_workers=1) as rag_pool,
+        ):
+            api.state.rag_pool = rag_pool
             api.state.pool = pool
             yield
 
@@ -124,7 +131,7 @@ def create_app():
     @app.exception_handler(RequestValidationError)
     async def invalid(request, exc):
         # FastAPI's default error includes the rejected input, which may be telemetry.
-        return JSONResponse({"detail": "Invalid scoring schema or sample"}, 422)
+        return JSONResponse({"detail": "Invalid internal request"}, 422)
 
     @app.get("/health")
     async def health():
@@ -143,6 +150,14 @@ def create_app():
             },
             200 if ok else 503,
         )
+
+    @app.post("/v1/embed")
+    async def embeddings(payload: EmbedRequest) -> Embeddings:
+        return await run_private(app, embed, payload.texts)
+
+    @app.post("/v1/investigate")
+    async def analyst(payload: Question) -> Answer:
+        return await run_private(app, investigate, payload)
 
     @app.post("/v1/score")
     async def score(payload: ScoreRequest) -> Score:

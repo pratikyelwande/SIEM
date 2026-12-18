@@ -326,6 +326,14 @@ export default function Review({ screen }: { screen: Screen }) {
       {result?.type === "alert" && (
         <>
           <Score job={result.data.job} />
+          <Link
+            className={link + " inline-block"}
+            to={
+              "/analyst/" + result.data.incident_id + "?alert=" + result.data.id
+            }
+          >
+            Investigate this alert
+          </Link>
           <p className="break-all text-sm">
             Agent {result.data.job.agent_id} · Scored{" "}
             {date(result.data.created)} ·{" "}
@@ -399,6 +407,12 @@ export default function Review({ screen }: { screen: Screen }) {
               {result.data.agent_id}
             </p>
           </div>
+          <Link
+            className={link + " inline-block"}
+            to={"/analyst/" + result.data.id}
+          >
+            Ask AI Analyst
+          </Link>
           <Actions
             key={result.data.id}
             item={result.data}

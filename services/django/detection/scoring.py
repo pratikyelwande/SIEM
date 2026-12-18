@@ -29,21 +29,33 @@ def configured_version():
 
 
 def request_score(payload):
+    return internal("score", payload)
+
+
+def internal(operation, payload):
+    if operation not in {"score", "embed", "investigate"}:
+        raise ValueError("Unknown inference operation")
     token = os.getenv("SIEM_INFERENCE_TOKEN", "")
     if len(token) < 32 or not token.isascii() or any(c.isspace() for c in token):
         raise Unavailable("Missing internal credential")
-    client = HTTPConnection("127.0.0.1", 8010, timeout=8)
+    client = HTTPConnection(
+        "127.0.0.1", 8010, timeout=8 if operation == "score" else 130
+    )
     try:
         client.request(
             "POST",
-            "/v1/score",
+            "/v1/" + operation,
             json.dumps(payload),
             {"Authorization": "Bearer " + token, "Content-Type": "application/json"},
         )
         response = client.getresponse()
         if response.status != 200:
             raise Unavailable(f"Inference HTTP {response.status}")
-        return json.loads(response.read(16384))
+        limit = 131072 if operation == "embed" else 16384
+        raw = response.read(limit + 1)
+        if len(raw) > limit:
+            raise Unavailable("Oversized inference response")
+        return json.loads(raw)
     except (OSError, HTTPException, ValueError) as exc:
         raise Unavailable("Inference transport or response failure") from exc
     finally:

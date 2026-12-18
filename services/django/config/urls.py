@@ -2,9 +2,11 @@ from accounts import views as accounts
 from agents import views as agents
 from django.urls import include, path
 from incidents import views as review
+from knowledge.views import investigations
 from telemetry import views as telemetry
 
 routes = [
+    path("incidents/<uuid:pk>/investigations/", investigations),
     path("scoring-jobs/", review.jobs),
     path("alerts/", review.alerts),
     path("alerts/<uuid:pk>/", review.alert),

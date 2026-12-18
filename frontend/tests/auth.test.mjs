@@ -114,3 +114,54 @@ test("incident review uses scoped paths, CSRF and the supplied request ID", asyn
   await assert.rejects(reviewApi.incident(id, 1, signal));
   await assert.rejects(reviewApi.incident("../agents", 1, signal));
 });
+
+test("analyst binds a scoped window, verifies citations and preserves abstention", async (t) => {
+  const { analystApi } = await import("../src/lib/api.ts");
+  const id = crypto.randomUUID(),
+    alert = crypto.randomUUID(),
+    signal = new AbortController().signal;
+  const data = {
+    question: "Why did the SSH rule fire?",
+    request_id: crypto.randomUUID(),
+    alert_id: alert,
+  };
+  const result = {
+    ...data,
+    incident_id: id,
+    id: crypto.randomUUID(),
+    created: new Date().toISOString(),
+    event_ids: [1, 2, 3].map(() => crypto.randomUUID()),
+    detector: "auth_failures",
+    source: "fixture",
+    version: "rule-v1",
+    score: 3,
+    threshold: 3,
+    status: "abstained",
+    reason: "no_knowledge",
+    model: "",
+    document: null,
+    finding: null,
+    retrieval: "v1",
+    encoder: "v1",
+  };
+  const url = `/api/v1/incidents/${id}/investigations/`;
+  const mock = t.mock.method(globalThis, "fetch", async (path, init) => {
+    if (path === "/api/v1/auth/csrf/")
+      return Response.json({ csrfToken: "csrf" });
+    if (path === url + "?page=1")
+      return Response.json({ count: 1, results: [result] });
+    assert.equal(path, url);
+    assert.deepEqual(JSON.parse(init.body), data);
+    assert.equal(init.headers.get("X-CSRFToken"), "csrf");
+    return Response.json(result);
+  });
+  assert.equal((await analystApi.ask(id, data, signal)).status, "abstained");
+  assert.equal((await analystApi.history(id, 1, signal)).count, 1);
+  mock.mock.mockImplementation(async (path) =>
+    path.endsWith("/csrf/")
+      ? Response.json({ csrfToken: "csrf" })
+      : Response.json({ ...result, status: "grounded" }),
+  );
+  await assert.rejects(analystApi.ask(id, data, signal));
+  await assert.rejects(analystApi.ask("../auth", data, signal));
+});

@@ -270,3 +270,85 @@ export const reviewApi = {
     );
   },
 };
+
+const investigation = z
+  .object({
+    id: uuid,
+    incident_id: uuid,
+    alert_id: uuid,
+    created: z.string(),
+    question: z.string(),
+    event_ids: z.array(uuid),
+    source: origin.shape.source,
+    detector: origin.shape.detector,
+    score: z.number().finite(),
+    threshold: z.number().finite(),
+    version: z.string(),
+    status: z.enum(["grounded", "abstained", "evidence_only"]),
+    reason: z.string(),
+    model: z.string(),
+    retrieval: z.string(),
+    encoder: z.string(),
+    document: z
+      .object({
+        digest: z.string().regex(/^[a-f0-9]{64}$/),
+        source: z.string(),
+        section: z.number(),
+        title: z.string(),
+        version: z.string(),
+        date: z.string(),
+        text: z.string(),
+        hypotheses: z.array(z.string()),
+        checks: z.array(z.string()),
+        url: z.string().url().startsWith("https://").optional(),
+      })
+      .nullable(),
+    finding: z
+      .object({
+        summary: z.string(),
+        hypothesis: z.string(),
+        next_step: z.string(),
+        uncertainty: z.string(),
+        evidence: z.literal("E1"),
+        reference: z.literal("K1"),
+      })
+      .nullable(),
+  })
+  .refine(
+    (r) =>
+      new Set(r.event_ids).size === r.event_ids.length &&
+      r.event_ids.length === (r.detector === "transformer" ? 8 : 3) &&
+      (r.status === "grounded"
+        ? r.finding !== null &&
+          r.document !== null &&
+          r.document.hypotheses.includes(r.finding.hypothesis) &&
+          r.document.checks.includes(r.finding.next_step) &&
+          !!r.model &&
+          !r.reason
+        : r.finding === null && !r.model && !!r.reason),
+  );
+export type Investigation = z.infer<typeof investigation>;
+export type Question = {
+  question: string;
+  request_id: string;
+  alert_id?: string;
+};
+function analystPath(id: string) {
+  return "incidents/" + uuid.parse(id) + "/investigations/";
+}
+export const analystApi = {
+  async ask(id: string, data: Question, signal: AbortSignal) {
+    return investigation
+      .refine(
+        (r) =>
+          r.incident_id === id &&
+          (!data.alert_id || r.alert_id === data.alert_id),
+      )
+      .parse(await request(analystPath(id), data, signal));
+  },
+  async history(id: string, page: number, signal: AbortSignal) {
+    return pageOf(investigation.refine((r) => r.incident_id === id)).parse(
+      await request(analystPath(id) + "?page=" + page, undefined, signal),
+    );
+  },
+};

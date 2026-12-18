@@ -124,11 +124,55 @@ def exercise(page, state, agent, identity):
     page.get_by_role("link", name="View evidence").first.click()
     expect(page.locator("ol code")).to_have_count(8)
     expect(page.locator("main")).to_contain_text(model["version"])
+    analyst = os.getenv("SIEM_ANALYST_TEST")
+    if analyst in {"yes", "offline"}:
+        workspace = get("auth/me/")["user"]["memberships"][0]["workspace_id"]
+        subprocess.run(
+            [*manage, "ingest_knowledge", "--workspace-id", str(workspace)], check=True
+        )
+        click("Investigate this alert", "link")
+        click("Use suggested question")
+        click("Investigate")
+        answer = page.get_by_role("article", name="Investigation result")
+        answer.wait_for(timeout=150000)
+        state_label = (
+            "Local model · Citations verified"
+            if analyst == "yes"
+            else "Evidence only · No AI answer"
+        )
+        expect(answer).to_contain_text(state_label)
+        expect(answer).to_contain_text("Blue Gene/L benchmark review")
+        expect(answer).to_contain_text("E1 · View 8 scored events")
+        if analyst == "yes":
+            expect(answer).to_contain_text(os.environ["SIEM_OLLAMA_DIGEST"])
+        else:
+            expect(answer).to_contain_text("The pinned local model is unavailable.")
+            expect(answer).not_to_contain_text("Possible explanation")
+        page.reload()
+        expect(answer).to_contain_text(state_label)
+        click("E1 · View 8 scored events", "link")
+        expect(page.locator("ol code")).to_have_count(8)
+        print(f"PASS {state_label}, saved history and exact evidence link")
     click("Review incident", "link")
     page.get_by_text("Timeline · Newest first").wait_for()
     click("Incidents", "link")
     click("Authentication rule · Fixture", "link")
     expect(page.get_by_role("link", name="View evidence")).to_have_count(2)
+    if analyst == "yes":
+        click("Ask AI Analyst", "link")
+        click("Use suggested question")
+        click("Investigate")
+        answer = page.get_by_role("article", name="Investigation result")
+        answer.wait_for(timeout=150000)
+        expect(answer).to_contain_text("Local model · Citations verified")
+        expect(answer).to_contain_text("E1 · View 3 scored events")
+        page.get_by_label("Ask about this alert").fill(
+            "Who caused this login incident?"
+        )
+        click("Investigate")
+        expect(answer).to_contain_text("Unable to answer")
+        click("Review incident", "link")
+        print("PASS authentication investigation and attribution abstention")
     click("Claim incident")
     page.get_by_role("button", name="Resolve incident").wait_for()
     page.get_by_label("Assessment").select_option("uncertain")

@@ -13,11 +13,16 @@ class Unavailable(Exception):
     """Never forward raw search errors or credentials to the caller."""
 
 
-def call(method, path="", body=None):
+def call(method, path="", body=None, *, knowledge=False):
     url = urlsplit(os.getenv("OPENSEARCH_URL", "https://127.0.0.1:9200"))
-    index = os.getenv("OPENSEARCH_INDEX", "siem-events-v1")
+    if knowledge:
+        index = os.getenv("OPENSEARCH_KNOWLEDGE_INDEX", "siem-knowledge-v1")
+        prefix = "siem-knowledge-"
+    else:
+        index = os.getenv("OPENSEARCH_INDEX", "siem-events-v1")
+        prefix = "siem-events-"
     if (
-        not re.fullmatch(r"siem-events-[a-z0-9-]{1,60}", index)
+        not re.fullmatch(prefix + r"[a-z0-9-]{1,60}", index)
         or not url.hostname
         or url.username
         or url.path not in ("", "/")

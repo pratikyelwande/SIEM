@@ -5,6 +5,7 @@ import { loginSuccess, logout } from "@/store/slices/authSlice";
 import { api, ApiError } from "@/lib/api";
 import Auth from "./pages/Auth";
 import Agents from "./pages/Agents";
+import Analyst from "./pages/Analyst";
 import Review from "./pages/Review";
 import Events from "./pages/Events";
 import PrivateRoute from "./components/routes/PrivateRoute";
@@ -57,6 +58,7 @@ export default function App() {
           <Route element={<AppLayout />}>
             <Route path="/agents" element={<Agents />} />
             <Route path="/events" element={<Events />} />
+            <Route path="/analyst/:id?" element={<Analyst />} />
             <Route path="/alerts/:id?" element={<Review screen="alerts" />} />
             <Route
               path="/incidents/:id?"

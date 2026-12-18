@@ -1,0 +1,77 @@
+{
+  "encoder": "all-MiniLM-L6-v2@1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+  "retriever": "bm25-cosine-rrf60-v1",
+  "questions": 14,
+  "sections": 7,
+  "bm25": {
+    "recall_at_1": 1.0,
+    "recall_at_3": 1.0,
+    "mrr": 1.0
+  },
+  "hybrid": {
+    "recall_at_1": 0.9285714285714286,
+    "recall_at_3": 1.0,
+    "mrr": 0.9642857142857143
+  },
+  "bm25_ranks": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+  ],
+  "hybrid_ranks": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    2,
+    1,
+    1,
+    1
+  ],
+  "retrieval_p95_ms": 128.6,
+  "model": "qwen2.5:0.5b@a8b0c51577010a279d933d14c2a8ab4b268079d44c5c8830c0a93900f1827c67",
+  "paired_ablation": [
+    {
+      "source": "RUNBOOK-SSH",
+      "context": false,
+      "decision": "supported by E1 and K1",
+      "seconds": 1.38
+    },
+    {
+      "source": "RUNBOOK-SSH",
+      "context": true,
+      "decision": "supported by E1 and K1",
+      "seconds": 2.21
+    },
+    {
+      "source": "RUNBOOK-BGL",
+      "context": false,
+      "decision": "insufficient",
+      "seconds": 1.04
+    },
+    {
+      "source": "RUNBOOK-BGL",
+      "context": true,
+      "decision": "supported by E1 and K1",
+      "seconds": 2.38
+    }
+  ],
+  "evaluator_peak_mib": 59.2
+}

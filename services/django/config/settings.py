@@ -17,6 +17,7 @@ INSTALLED_APPS = [
     "telemetry",
     "detection",
     "incidents",
+    "knowledge",
 ]
 DATABASES = {
     "default": {

@@ -316,6 +316,54 @@ paths:
         '403': {description: CSRF failure or another analyst owns the incident}
         '404': {description: Hidden or absent incident}
         '409': {description: Conflicting request ID or invalid transition}
+  /incidents/{id}/investigations/:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      description: Workspace members only. Latest first. A withdrawn source hides the finding and section on subsequent reads.
+      parameters: [{$ref: '#/components/parameters/Page'}]
+      responses:
+        '200':
+          description: Saved questions and results, including abstentions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [count, results]
+                properties:
+                  count: {type: integer}
+                  results: {type: array, items: {$ref: '#/components/schemas/Investigation'}}
+        '404': {description: Hidden or absent incident}
+    post:
+      description: Investigate one authorized alert window. Omitting alert_id chooses the latest. Reuse the same request_id on transport retry. Check status before presenting any finding.
+      security: [{session: [], csrf: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [request_id, question]
+              additionalProperties: false
+              properties:
+                question: {type: string, minLength: 5, maxLength: 240}
+                request_id: {type: string, format: uuid}
+                alert_id: {type: string, format: uuid}
+      responses:
+        '201':
+          description: New investigation, including evidence-only results
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Investigation'}
+        '200':
+          description: Identical retry by the same user in this incident
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Investigation'}
+        '400': {description: Invalid or sensitive input}
+        '403': {description: Invalid CSRF token}
+        '404': {description: Hidden or absent alert or incident}
+        '409': {description: Conflicting retry or knowledge snapshot changed}
+        '429': {description: More than 12 investigation requests per user per minute}
 components:
   parameters:
     Page: {name: page, in: query, description: 25 rows per page, schema: {type: integer, minimum: 1, maximum: 10000, default: 1}}
@@ -469,3 +517,51 @@ components:
         alert_id: {type: string, format: uuid, nullable: true}
         decision: {type: string, enum: ['', confirmed, false_positive, uncertain]}
         note: {type: string, maxLength: 500}
+    Investigation:
+      type: object
+      required: [id, incident_id, alert_id, question, created, event_ids, source, detector, score, threshold, version, status, reason, encoder, retrieval, model, document, finding]
+      properties:
+        id: {type: string, format: uuid}
+        incident_id: {type: string, format: uuid}
+        alert_id: {type: string, format: uuid}
+        question: {type: string}
+        created: {type: string, format: date-time}
+        event_ids: {type: array, minItems: 3, maxItems: 8, uniqueItems: true, items: {type: string, format: uuid}}
+        source: {type: string, enum: [fixture, linux.auth]}
+        detector: {type: string, enum: [auth_failures, transformer]}
+        score: {type: number}
+        threshold: {type: number}
+        version: {type: string, description: Detection version}
+        status: {type: string, enum: [grounded, abstained, evidence_only]}
+        reason: {type: string, enum: ['', unsupported_question, insufficient, unsafe, generator_unavailable, analyst_unavailable, invalid_generation, missing_evidence, search_unavailable, knowledge_revoked, no_knowledge]}
+        model: {type: string, description: Local name and digest for verified findings only}
+        encoder: {type: string}
+        retrieval: {type: string}
+        document:
+          type: object
+          nullable: true
+          required: [digest, source, version, section, text, date, title, topic, hypotheses, checks]
+          properties:
+            hypotheses: {type: array, items: {type: string}}
+            checks: {type: array, items: {type: string}}
+            topic: {type: string, enum: [auth_failures, transformer]}
+            digest: {type: string, pattern: '^[a-f0-9]{64}$'}
+            source: {type: string}
+            version: {type: string}
+            section: {type: integer}
+            text: {type: string}
+            date: {type: string, format: date}
+            title: {type: string}
+            url: {type: string, format: uri}
+        finding:
+          description: Present only for grounded results. E1 resolves to the alert and ordered event_ids. K1 resolves to the included document section.
+          type: object
+          nullable: true
+          required: [summary, hypothesis, uncertainty, next_step, evidence, reference]
+          properties:
+            summary: {type: string}
+            hypothesis: {type: string}
+            uncertainty: {type: string}
+            next_step: {type: string}
+            evidence: {type: string, enum: [E1]}
+            reference: {type: string, enum: [K1]}

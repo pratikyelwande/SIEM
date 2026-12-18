@@ -1,4 +1,4 @@
-> **Expanded v3 development** — Follow [native setup](docs/native.md), [model training](docs/ml/README.md), [API contracts](docs/architecture/api.yaml) and the [Phase 6 report](docs/phase-reports/phase-6.md). The instructions below describe the legacy project and should not be used on this branch.
+> **Expanded v3 development** — Follow [native setup](docs/native.md), [model training](docs/ml/README.md), [API contracts](docs/architecture/api.yaml), [AI Analyst](docs/analyst.md) and the [Phase 7 report](docs/phase-reports/phase-7.md). The instructions below describe the legacy project and should not be used on this branch.
 
 # SIEM
 A lightweight SIEM system built with Express.js and React.js. It collects logs, performs port scans, and displays real-time security data on a dashboard. Designed to simplify network monitoring and threat detection, enabling quick responses to vulnerabilities.
