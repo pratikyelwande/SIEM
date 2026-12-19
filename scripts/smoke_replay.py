@@ -65,6 +65,14 @@ with tempfile.TemporaryDirectory() as directory, sync_playwright() as pw:
     click("Register agent")
     token = page.get_by_label("Token", exact=True).input_value()
     click("Dismiss credential")
+    if os.environ.get("SIEM_ADVISORY_TEST") == "only":
+        from advisory_replay import exercise
+
+        exercise(page, state, identity, mail, workspace)
+        click("Sign out")
+        page.get_by_role("button", name="Sign in").wait_for()
+        browser.close()
+        raise SystemExit(0)
     subprocess.run(
         [
             *agent,

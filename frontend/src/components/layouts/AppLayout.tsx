@@ -33,6 +33,12 @@ export default function AppLayout() {
           <NavLink className="aria-[current=page]:text-teal-300" to="/network">
             Network
           </NavLink>
+          <NavLink
+            className="aria-[current=page]:text-teal-300"
+            to="/advisories"
+          >
+            Advisories
+          </NavLink>
           <NavLink className="aria-[current=page]:text-teal-300" to="/alerts">
             Alerts
           </NavLink>

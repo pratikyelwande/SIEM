@@ -9,6 +9,7 @@ import Analyst from "./pages/Analyst";
 import Review from "./pages/Review";
 import Events from "./pages/Events";
 import Network from "./pages/Network";
+import Advisories from "./pages/Advisories";
 import PrivateRoute from "./components/routes/PrivateRoute";
 import PublicRoute from "./components/routes/PublicRoute";
 import AppLayout from "./components/layouts/AppLayout";
@@ -60,6 +61,7 @@ export default function App() {
             <Route path="/agents" element={<Agents />} />
             <Route path="/events" element={<Events />} />
             <Route path="/network" element={<Network />} />
+            <Route path="/advisories" element={<Advisories />} />
             <Route path="/analyst/:id?" element={<Analyst />} />
             <Route path="/alerts/:id?" element={<Review screen="alerts" />} />
             <Route

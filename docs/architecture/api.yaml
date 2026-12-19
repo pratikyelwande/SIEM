@@ -443,8 +443,45 @@ paths:
         '200': {description: Chronological metadata, content: {application/json: {schema: {$ref: '#/components/schemas/FlowPage'}}}}
         '404': {description: Capture unavailable}
         '503': {description: Index pending or failed, or search incomplete}
+  /workspaces/{workspace}/advisories/:
+    get:
+      description: Public catalog with counts from the latest reviewed inventory for each agent in the selected workspace. Members only.
+      parameters:
+        - {$ref: '#/components/parameters/Workspace'}
+        - {$ref: '#/components/parameters/Page'}
+        - {name: q, in: query, schema: {type: string, maxLength: 100}}
+        - {name: kev, in: query, schema: {type: boolean, default: false}}
+        - {name: status, in: query, schema: {$ref: '#/components/schemas/VendorStatus'}}
+        - {name: severity, in: query, schema: {$ref: '#/components/schemas/AdvisorySeverity'}}
+      responses:
+        '200': {description: Advisory page including feed health, content: {application/json: {schema: {$ref: '#/components/schemas/AdvisoryPage'}}}}
+        '400': {description: Invalid filter}
+        '401': {description: Session required}
+        '404': {description: Workspace unavailable}
+  /workspaces/{workspace}/advisories/{cve}/packages/:
+    get:
+      description: Vendor assessments from current review snapshots. Agent name, UUID and installed version are admin-only.
+      parameters:
+        - {$ref: '#/components/parameters/Workspace'}
+        - {$ref: '#/components/parameters/Page'}
+        - {name: cve, in: path, required: true, schema: {$ref: '#/components/schemas/CveId'}}
+      responses:
+        '200': {description: Scoped package assessments, content: {application/json: {schema: {$ref: '#/components/schemas/ReviewPage'}}}}
+        '400': {description: Invalid CVE or page}
+        '401': {description: Session required}
+        '404': {description: Workspace or advisory unavailable}
+  /workspaces/{workspace}/training-readiness/:
+    get:
+      description: Latest 2000 incident eligibility counts for members. No raw logs or training examples are returned.
+      parameters:
+        - {$ref: '#/components/parameters/Workspace'}
+      responses:
+        '200': {description: Triage preparation manifest, content: {application/json: {schema: {$ref: '#/components/schemas/TriageManifest'}}}}
+        '401': {description: Session required}
+        '404': {description: Workspace unavailable}
 components:
   parameters:
+    Workspace: {name: workspace, in: path, required: true, schema: {type: integer, minimum: 1}}
     Page: {name: page, in: query, description: 25 rows per page, schema: {type: integer, minimum: 1, maximum: 10000, default: 1}}
     Id: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
   securitySchemes:
@@ -854,3 +891,85 @@ components:
         count: {type: integer, minimum: 0}
         results: {type: array, maxItems: 25, items: {$ref: '#/components/schemas/FlowMetadata'}}
         trend: {type: array, maxItems: 64, items: {type: object, additionalProperties: false, required: [at, protocol, bytes], properties: {at: {type: string, format: date-time}, protocol: {$ref: '#/components/schemas/FlowProtocol'}, bytes: {type: integer, minimum: 1}}}}
+    CveId: {type: string, pattern: '^CVE-[0-9]{4}-[0-9]{4,19}$'}
+    VendorStatus: {type: string, enum: [affected, fixed, not_affected, under_investigation]}
+    AdvisorySeverity: {type: string, enum: [critical, high, medium, low, none, unknown]}
+    FeedName: {type: string, enum: [kev, cve, osv]}
+    FeedState:
+      type: object
+      required: [source, checked, published, succeeded, stale, error]
+      properties:
+        source: {$ref: '#/components/schemas/FeedName'}
+        checked: {type: string, format: date-time, nullable: true}
+        succeeded: {type: string, format: date-time, nullable: true}
+        published: {type: string, format: date-time, nullable: true}
+        stale: {type: boolean}
+        error: {type: string}
+    AdvisoryCitation:
+      type: object
+      required: [source, url, updated, summary, action]
+      properties:
+        source: {$ref: '#/components/schemas/FeedName'}
+        url: {type: string, format: uri}
+        updated: {type: string, format: date-time}
+        summary: {type: string}
+        action: {type: string}
+    Advisory:
+      type: object
+      required: [cve, score, scale, severity, withdrawn, kev, sources, statuses]
+      properties:
+        cve: {$ref: '#/components/schemas/CveId'}
+        score: {type: number, minimum: 0, maximum: 10, nullable: true}
+        scale: {type: string, enum: ['', '3.0', '3.1', '4.0']}
+        severity: {$ref: '#/components/schemas/AdvisorySeverity'}
+        withdrawn: {type: boolean}
+        kev: {type: boolean}
+        sources: {type: array, items: {$ref: '#/components/schemas/AdvisoryCitation'}, maxItems: 3}
+        statuses:
+          type: object
+          required: [affected, fixed, not_affected, under_investigation]
+          properties:
+            affected: {type: integer, minimum: 0}
+            fixed: {type: integer, minimum: 0}
+            not_affected: {type: integer, minimum: 0}
+            under_investigation: {type: integer, minimum: 0}
+    AdvisoryPage:
+      type: object
+      required: [count, feeds, reviewed_agents, results]
+      properties:
+        count: {type: integer, minimum: 0}
+        reviewed_agents: {type: integer, minimum: 0}
+        feeds: {type: array, items: {$ref: '#/components/schemas/FeedState'}}
+        results: {type: array, items: {$ref: '#/components/schemas/Advisory'}, maxItems: 25}
+    ReviewPage:
+      type: object
+      required: [count, results]
+      properties:
+        count: {type: integer, minimum: 0}
+        results:
+          type: array
+          maxItems: 25
+          items:
+            type: object
+            required: [agent, agent_id, package, installed, fixed, observed, status, reference]
+            properties:
+              agent: {type: string, nullable: true}
+              agent_id: {type: string, format: uuid, nullable: true}
+              package: {type: string}
+              installed: {type: string, nullable: true}
+              fixed: {type: string}
+              observed: {type: string, format: date-time}
+              status: {$ref: '#/components/schemas/VendorStatus'}
+              reference: {type: string}
+    TriageManifest:
+      type: object
+      required: [schema, unit, counts, eligible, groups, truncated, limit, sha256]
+      properties:
+        schema: {type: string, enum: [triage-v1]}
+        unit: {type: string, enum: [reviewed_incident]}
+        counts: {type: object, additionalProperties: {type: integer, minimum: 0}}
+        eligible: {type: integer, minimum: 0}
+        groups: {type: integer, minimum: 0}
+        truncated: {type: boolean}
+        limit: {type: integer, minimum: 1}
+        sha256: {type: string, pattern: '^[a-f0-9]{64}$'}

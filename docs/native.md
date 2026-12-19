@@ -158,3 +158,7 @@ Follow the [Phase 7 guide](analyst.md) for the pinned sentence encoder, Ollama s
 ## Network visibility
 
 Follow the [Phase 8 network guide](network.md) to bootstrap the separate flow index, replay synthetic observations and verify analyst masking. Use the same Django project, workers and enrolled agent. Lab adapters and external egress checks are opt-in. The default replay requires neither.
+
+## Free advisory feeds and training data
+
+Apply the Django migrations to the development database, then follow the [Phase 8.5 guide](advisories.md). The Advisories page runs on PostgreSQL. It requires no paid key, external AI provider, OpenSearch instance or new Python dependency. The public KEV download is an explicit operator command. Offline imports are supported.

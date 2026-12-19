@@ -510,3 +510,121 @@ export const networkApi = {
     return z.object({ snapshot_id: z.literal(current) }).parse(result);
   },
 };
+
+const feedName = z.enum(["cve", "osv", "kev"]);
+const rating = z.enum(["critical", "high", "medium", "low", "none", "unknown"]);
+const assessment = z.enum([
+  "affected",
+  "fixed",
+  "not_affected",
+  "under_investigation",
+]);
+const cveId = z.string().regex(/^CVE-[0-9]{4}-[0-9]{4,19}$/);
+const reference = z
+  .object({
+    source: feedName,
+    url: z.string().url(),
+    updated: when,
+    summary: z.string(),
+    action: z.string(),
+  })
+  .refine((r) => {
+    const url = new URL(r.url);
+    return (
+      url.protocol === "https:" &&
+      url.host ===
+        { cve: "www.cve.org", osv: "osv.dev", kev: "www.cisa.gov" }[r.source] &&
+      !url.username &&
+      !url.password
+    );
+  });
+const bulletin = z.object({
+  cve: cveId,
+  score: z.number().min(0).max(10).nullable(),
+  scale: z.string(),
+  severity: rating,
+  withdrawn: z.boolean(),
+  kev: z.boolean(),
+  sources: z.array(reference).min(1).max(3),
+  statuses: z.object({
+    affected: counter,
+    fixed: counter,
+    not_affected: counter,
+    under_investigation: counter,
+  }),
+});
+const vendorStatus = z.object({
+  agent: z.string().nullable(),
+  agent_id: uuid.nullable(),
+  package: z.string(),
+  installed: z.string().nullable(),
+  fixed: z.string(),
+  status: assessment,
+  observed: when,
+  reference: z.string(),
+});
+const catalogPage = pageOf(bulletin).extend({
+  reviewed_agents: counter,
+  feeds: z.array(
+    z.object({
+      source: feedName,
+      checked: when.nullable(),
+      published: when.nullable(),
+      succeeded: when.nullable(),
+      stale: z.boolean(),
+      error: z.string(),
+    }),
+  ),
+});
+const readiness = z.object({
+  schema: z.literal("triage-v1"),
+  unit: z.literal("reviewed_incident"),
+  counts: z.record(counter),
+  eligible: counter,
+  groups: counter,
+  truncated: z.boolean(),
+  limit: counter,
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+});
+function workspaceApi(workspace: number) {
+  return "workspaces/" + z.number().int().positive().parse(workspace) + "/";
+}
+export type Bulletin = z.infer<typeof bulletin>;
+export const advisoryApi = {
+  async list(workspace: number, params: URLSearchParams, signal: AbortSignal) {
+    return catalogPage.parse(
+      await request(
+        workspaceApi(workspace) + "advisories/?" + params,
+        undefined,
+        signal,
+      ),
+    );
+  },
+  async packages(
+    workspace: number,
+    cve: string,
+    page: number,
+    signal: AbortSignal,
+  ) {
+    return pageOf(vendorStatus).parse(
+      await request(
+        workspaceApi(workspace) +
+          "advisories/" +
+          cveId.parse(cve) +
+          "/packages/?page=" +
+          page,
+        undefined,
+        signal,
+      ),
+    );
+  },
+  async readiness(workspace: number, signal: AbortSignal) {
+    return readiness.parse(
+      await request(
+        workspaceApi(workspace) + "training-readiness/",
+        undefined,
+        signal,
+      ),
+    );
+  },
+};

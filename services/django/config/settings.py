@@ -23,6 +23,7 @@ INSTALLED_APPS = [
     "detection",
     "incidents",
     "network",
+    "advisories",
     "knowledge",
 ]
 DATABASES = {
