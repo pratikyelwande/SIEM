@@ -1,0 +1,123 @@
+{
+  "source": "fixture",
+  "observation_id": "86423497-8d29-4ce8-b208-149909ccad01",
+  "name": "lab0",
+  "observed": "2025-01-01T10:01:30Z",
+  "identity": {
+    "state": "up",
+    "mac": "02:00:00:00:00:02",
+    "permanent_mac": null,
+    "addresses": [
+      "10.20.0.11/24",
+      "2001:db8::10/64"
+    ],
+    "gateways": [
+      "10.20.0.1"
+    ],
+    "ipv4": {
+      "status": "observed",
+      "address": "192.0.2.11",
+      "checked": "2025-01-01T10:01:30Z"
+    },
+    "ipv6": {
+      "status": "error",
+      "address": null,
+      "checked": "2025-01-01T10:01:30Z"
+    }
+  },
+  "capture": {
+    "started": "2025-01-01T10:01:00Z",
+    "ended": "2025-01-01T10:01:30Z",
+    "status": "incomplete",
+    "dropped": 2,
+    "flows": [
+      {
+        "at": "2025-01-01T10:01:01Z",
+        "direction": "out",
+        "protocol": "udp",
+        "src": "10.20.0.11",
+        "dst": "10.20.0.8",
+        "src_port": 40501,
+        "dst_port": 53,
+        "length": 90,
+        "packets": 2,
+        "bytes": 180,
+        "duration_ms": 500
+      },
+      {
+        "at": "2025-01-01T10:01:05Z",
+        "direction": "out",
+        "protocol": "tcp",
+        "src": "10.20.0.11",
+        "dst": "10.20.0.8",
+        "src_port": 40505,
+        "dst_port": 443,
+        "length": 358,
+        "packets": 6,
+        "bytes": 2148,
+        "duration_ms": 500
+      },
+      {
+        "at": "2025-01-01T10:01:10Z",
+        "direction": "out",
+        "protocol": "tcp",
+        "src": "10.20.0.11",
+        "dst": "10.20.0.8",
+        "src_port": 40510,
+        "dst_port": 443,
+        "length": 640,
+        "packets": 7,
+        "bytes": 4480,
+        "duration_ms": 500
+      },
+      {
+        "at": "2025-01-01T10:01:15Z",
+        "direction": "out",
+        "protocol": "udp",
+        "src": "10.20.0.11",
+        "dst": "10.20.0.8",
+        "src_port": 40515,
+        "dst_port": 53,
+        "length": 66,
+        "packets": 1,
+        "bytes": 66,
+        "duration_ms": 500
+      },
+      {
+        "at": "2025-01-01T10:01:22Z",
+        "direction": "out",
+        "protocol": "tcp",
+        "src": "10.20.0.11",
+        "dst": "10.20.0.8",
+        "src_port": 40522,
+        "dst_port": 443,
+        "length": 348,
+        "packets": 9,
+        "bytes": 3132,
+        "duration_ms": 500
+      }
+    ]
+  },
+  "route": {
+    "at": "2025-01-01T10:01:30Z",
+    "destination": "10.20.2.9",
+    "status": "reached",
+    "hops": [
+      {
+        "ttl": 1,
+        "address": "10.20.0.1",
+        "rtt_ms": 0.4
+      },
+      {
+        "ttl": 2,
+        "address": null,
+        "rtt_ms": null
+      },
+      {
+        "ttl": 3,
+        "address": "10.20.2.9",
+        "rtt_ms": 5.8
+      }
+    ]
+  }
+}

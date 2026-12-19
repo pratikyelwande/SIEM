@@ -1,4 +1,9 @@
 import os
+import sys
+from pathlib import Path
+
+# Import the same dependency-free wire validator as the endpoint agent.
+sys.path.append(str(Path(__file__).resolve().parents[3]))
 
 SECRET_KEY = os.environ["SIEM_SECRET_KEY"]
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", "[::1]"]
@@ -17,6 +22,7 @@ INSTALLED_APPS = [
     "telemetry",
     "detection",
     "incidents",
+    "network",
     "knowledge",
 ]
 DATABASES = {

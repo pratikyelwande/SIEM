@@ -31,11 +31,17 @@ const reasons: Record<string, string> = {
 };
 function label(item: Pick<IncidentDetail, "source" | "detector">) {
   return (
-    (item.detector === "transformer"
-      ? "BGL Transformer"
-      : "Authentication rule") +
+    (item.detector === "identity_change"
+      ? "Network identity rule"
+      : item.detector === "transformer"
+        ? "BGL Transformer"
+        : "Authentication rule") +
     " · " +
-    (item.source === "fixture" ? "Fixture" : "Linux auth")
+    (item.source === "fixture"
+      ? "Fixture"
+      : item.source === "linux.network"
+        ? "Linux network"
+        : "Linux auth")
   );
 }
 function Pager({
@@ -363,6 +369,15 @@ function InvestigationPanel({
       </p>
     );
   if (!item) return <p role="status">Loading evidence…</p>;
+  if (item.detector === "identity_change")
+    return (
+      <p>
+        AI analysis is unavailable for network changes.{" "}
+        <Link className={link} to={"/network?agent_id=" + item.agent_id}>
+          View agent network history
+        </Link>
+      </p>
+    );
   const suggestion =
     item.detector === "transformer"
       ? "Why did the BGL sequence cross the Transformer threshold?"

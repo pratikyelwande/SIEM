@@ -88,6 +88,7 @@ export default function Events() {
           <select aria-label="Source" name="source" className={selectStyle}>
             <option value="">All sources</option>
             <option value="linux.auth">Linux auth</option>
+            <option value="linux.network">Linux network</option>
             <option value="fixture">Fixtures</option>
           </select>
           <Button>
@@ -169,7 +170,9 @@ export default function Events() {
                     <span>
                       {event.source === "fixture"
                         ? "Fixture replay"
-                        : "Linux auth"}
+                        : event.source === "linux.network"
+                          ? "Linux network"
+                          : "Linux auth"}
                     </span>
                     <span className="min-w-0 break-words">
                       {event.message}

@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass
 from http.client import HTTPConnection, HTTPException
 
-from .queue import BGL, RULE, TRANSFORMER
+from .queue import BGL, IDENTITY, RULE, TRANSFORMER
 
 
 class Unavailable(Exception):
@@ -63,6 +63,14 @@ def internal(operation, payload):
 
 
 def score(job, records):
+    if job.stream.detector == IDENTITY:
+        change = job.last.identitysnapshot.change
+        return Result(
+            len(change.fields),
+            1,
+            "changed_fields",
+            f"Network change ({change.status}) · " + ", ".join(change.fields),
+        )
     if job.stream.detector == RULE:
         return Result(
             len(records),

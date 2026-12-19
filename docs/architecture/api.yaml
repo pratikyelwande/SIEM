@@ -153,7 +153,7 @@ paths:
         - {name: since, in: query, schema: {type: string, format: date-time}}
         - {name: until, in: query, schema: {type: string, format: date-time}}
         - {name: agent_id, in: query, schema: {type: string, format: uuid}}
-        - {name: source, in: query, schema: {type: string, enum: [fixture, linux.auth]}}
+        - {name: source, in: query, schema: {type: string, enum: [fixture, linux.auth, linux.network]}}
         - {name: severity, in: query, schema: {type: string, enum: [info, warning, error, critical]}}
       responses:
         '200':
@@ -232,7 +232,7 @@ paths:
                     properties:
                       evidence:
                         type: array
-                        minItems: 3
+                        minItems: 2
                         maxItems: 8
                         items:
                           allOf:
@@ -364,6 +364,85 @@ paths:
         '404': {description: Hidden or absent alert or incident}
         '409': {description: Conflicting retry or knowledge snapshot changed}
         '429': {description: More than 12 investigation requests per user per minute}
+  /network/observations/:
+    post:
+      security: [{agent: []}]
+      description: One authenticated observation. Agent and observation UUIDs form the delivery key. Only the named fields are accepted. See docs/network.md for measurement bounds.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NetworkReport'}
+      responses:
+        '202': {description: Accepted into the outbox, content: {application/json: {schema: {$ref: '#/components/schemas/NetworkReceipt'}}}}
+        '200': {description: Identical replay, content: {application/json: {schema: {$ref: '#/components/schemas/NetworkReceipt'}}}}
+        '400': {description: Invalid measurement}
+        '401': {description: Missing or invalid agent key}
+        '403': {description: Agent mismatch}
+        '409': {description: ID conflict or out of order observation}
+        '413': {description: Over 262144 bytes}
+        '429': {description: Throttled}
+  /network/interfaces/:
+    get:
+      description: Workspace interfaces with original, selected and current snapshots. Only admins see unmasked values.
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {name: agent_id, in: query, schema: {type: string, format: uuid}}
+        - {name: interface_id, in: query, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Newest interfaces first, content: {application/json: {schema: {$ref: '#/components/schemas/InterfacePage'}}}}
+  /network/interfaces/{id}/history/:
+    get:
+      description: Workspace observations, changes, baseline selections, captures and route runs. Analysts see masked addresses.
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+        - {$ref: '#/components/parameters/Page'}
+        - {name: event_id, in: query, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Newest snapshots first, content: {application/json: {schema: {$ref: '#/components/schemas/HistoryPage'}}}}
+        '404': {description: Interface unavailable}
+  /network/interfaces/{id}/baseline/:
+    post:
+      security: [{session: [], csrf: []}]
+      description: Admin selects a reviewed current snapshot. Retry an identical selection with its request UUID.
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [request_id, snapshot_id]
+              properties:
+                request_id: {type: string, format: uuid}
+                snapshot_id: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Recorded selection
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [snapshot_id]
+                properties:
+                  snapshot_id: {type: string, format: uuid}
+        '400': {description: Invalid input}
+        '403': {description: Admin role and CSRF required}
+        '404': {description: Interface unavailable}
+        '409': {description: Stale or conflicting selection}
+  /network/captures/{id}/flows/:
+    get:
+      description: Scoped capture summaries. Analyst endpoints and ports are masked. Trend covers all protocols and pages of this capture.
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+        - {$ref: '#/components/parameters/Page'}
+        - {name: protocol, in: query, schema: {$ref: '#/components/schemas/FlowProtocol'}}
+      responses:
+        '200': {description: Chronological metadata, content: {application/json: {schema: {$ref: '#/components/schemas/FlowPage'}}}}
+        '404': {description: Capture unavailable}
+        '503': {description: Index pending or failed, or search incomplete}
 components:
   parameters:
     Page: {name: page, in: query, description: 25 rows per page, schema: {type: integer, minimum: 1, maximum: 10000, default: 1}}
@@ -423,7 +502,18 @@ components:
         active: {type: boolean, description: Credential issued, independent of liveness}
     InputEvent:
       description: Only the listed fields are allowed. All timestamps must explicitly use UTC.
-      allOf: [{$ref: '#/components/schemas/EventFields'}]
+      allOf:
+        - {$ref: '#/components/schemas/EventFields'}
+        - type: object
+          properties:
+            source: {type: string, enum: [fixture, linux.auth]}
+            attributes:
+              type: object
+              additionalProperties: false
+              properties:
+                host: {type: string, maxLength: 128}
+                service: {type: string, maxLength: 128}
+                time_basis: {type: string, maxLength: 128}
     EventFields:
       type: object
       required: [event_id, schema_version, observed_at_utc, event_type, message, source, severity, parser_version, attributes]
@@ -434,7 +524,7 @@ components:
         event_type: {type: string, pattern: '^[a-zA-Z0-9_.-]{1,64}$'}
         parser_version: {type: string, pattern: '^[a-zA-Z0-9_.-]{1,64}$'}
         message: {type: string, maxLength: 2048}
-        source: {type: string, enum: [fixture, linux.auth]}
+        source: {type: string, enum: [fixture, linux.auth, linux.network]}
         severity: {type: string, enum: [info, warning, error, critical]}
         attributes:
           type: object
@@ -443,6 +533,9 @@ components:
             host: {type: string, maxLength: 128}
             service: {type: string, maxLength: 128}
             time_basis: {type: string, maxLength: 128}
+            interface_id: {type: string, format: uuid}
+            changed: {type: string}
+            status: {type: string}
     JobState:
       type: string
       enum: [pending, running, complete, failed]
@@ -453,8 +546,8 @@ components:
         agent_id: {type: string, format: uuid}
         agent_name: {type: string}
         workspace_id: {type: integer}
-        source: {type: string, enum: [fixture, linux.auth]}
-        detector: {type: string, enum: [transformer, auth_failures]}
+        source: {type: string, enum: [fixture, linux.auth, linux.network]}
+        detector: {type: string, enum: [transformer, auth_failures, identity_change]}
     ScoreJob:
       allOf:
         - {$ref: '#/components/schemas/Origin'}
@@ -475,7 +568,7 @@ components:
             unknown_tokens: {type: integer, nullable: true}
             scored_at: {type: string, format: date-time, nullable: true}
             rationale: {type: string}
-            event_ids: {type: array, minItems: 3, maxItems: 8, items: {type: string, format: uuid}}
+            event_ids: {type: array, minItems: 2, maxItems: 8, items: {type: string, format: uuid}}
     Alert:
       type: object
       required: [id, incident_id, created, severity, job]
@@ -526,9 +619,9 @@ components:
         alert_id: {type: string, format: uuid}
         question: {type: string}
         created: {type: string, format: date-time}
-        event_ids: {type: array, minItems: 3, maxItems: 8, uniqueItems: true, items: {type: string, format: uuid}}
-        source: {type: string, enum: [fixture, linux.auth]}
-        detector: {type: string, enum: [auth_failures, transformer]}
+        event_ids: {type: array, minItems: 2, maxItems: 8, uniqueItems: true, items: {type: string, format: uuid}}
+        source: {type: string, enum: [fixture, linux.auth, linux.network]}
+        detector: {type: string, enum: [auth_failures, transformer, identity_change]}
         score: {type: number}
         threshold: {type: number}
         version: {type: string, description: Detection version}
@@ -565,3 +658,199 @@ components:
             next_step: {type: string}
             evidence: {type: string, enum: [E1]}
             reference: {type: string, enum: [K1]}
+    NetworkReport:
+      type: object
+      additionalProperties: false
+      required: [agent_id, observation_id, source, observed, name, identity, capture, route]
+      properties:
+        agent_id: {type: string, format: uuid}
+        observation_id: {type: string, format: uuid}
+        source: {type: string, enum: [fixture, linux.network]}
+        observed: {type: string, format: date-time}
+        name: {type: string, pattern: '^[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}$'}
+        identity: {$ref: '#/components/schemas/InterfaceReport'}
+        capture: {$ref: '#/components/schemas/CaptureReport'}
+        route: {$ref: '#/components/schemas/RouteReport'}
+    NetworkReceipt:
+      type: object
+      additionalProperties: false
+      required: [observation_id, duplicate]
+      properties:
+        observation_id: {type: string, format: uuid}
+        duplicate: {type: boolean}
+    InterfaceReport:
+      type: object
+      additionalProperties: false
+      required: [state, mac, permanent_mac, gateways, addresses, ipv4, ipv6]
+      properties:
+        state: {type: string, enum: [up, down, unknown, dormant, lowerlayerdown, testing, notpresent]}
+        mac: {type: string, nullable: true}
+        permanent_mac: {type: string, nullable: true}
+        gateways: {type: array, maxItems: 32, items: {type: string}}
+        addresses: {type: array, maxItems: 32, items: {type: string}}
+        ipv4: {$ref: '#/components/schemas/EgressCheck'}
+        ipv6: {$ref: '#/components/schemas/EgressCheck'}
+    EgressCheck:
+      type: object
+      additionalProperties: false
+      required: [status, address, checked]
+      properties:
+        status: {type: string, enum: [disabled, error, observed]}
+        address: {type: string, nullable: true}
+        checked: {type: string, format: date-time, nullable: true}
+    FlowProtocol:
+      type: string
+      enum: [tcp, udp, icmp, icmpv6, other]
+    FlowMetadata:
+      type: object
+      additionalProperties: false
+      required: [at, protocol, bytes, direction, src, dst, src_port, dst_port, length, packets, duration_ms]
+      properties:
+        at: {type: string, format: date-time}
+        protocol: {$ref: '#/components/schemas/FlowProtocol'}
+        bytes: {type: integer, minimum: 1}
+        direction: {type: string, enum: [in, out]}
+        src: {type: string}
+        dst: {type: string}
+        src_port: {type: integer, minimum: 0, maximum: 65535, nullable: true}
+        dst_port: {type: integer, minimum: 0, maximum: 65535, nullable: true}
+        length: {type: integer, minimum: 1, maximum: 65535}
+        packets: {type: integer, minimum: 1, maximum: 10000000}
+        duration_ms: {type: integer, minimum: 0, maximum: 60000}
+    CaptureReport:
+      type: object
+      additionalProperties: false
+      required: [started, ended, status, dropped, flows]
+      properties:
+        started: {type: string, format: date-time}
+        ended: {type: string, format: date-time}
+        status: {type: string, enum: [complete, incomplete]}
+        dropped: {type: integer, minimum: 0, maximum: 4294967295}
+        flows: {type: array, maxItems: 64, items: {$ref: '#/components/schemas/FlowMetadata'}}
+      nullable: true
+    RouteReport:
+      type: object
+      additionalProperties: false
+      required: [at, destination, status, hops]
+      properties:
+        at: {type: string, format: date-time}
+        destination: {type: string}
+        status: {type: string, enum: [reached, incomplete, unavailable]}
+        hops: {type: array, maxItems: 8, items: {$ref: '#/components/schemas/ObservedHop'}}
+      nullable: true
+    ObservedHop:
+      type: object
+      additionalProperties: false
+      required: [ttl, address, rtt_ms]
+      properties:
+        ttl: {type: integer, minimum: 1, maximum: 8}
+        address: {type: string, nullable: true}
+        rtt_ms: {type: number, minimum: 0, maximum: 1000, nullable: true}
+    InterfacePage:
+      type: object
+      additionalProperties: false
+      required: [count, results]
+      properties:
+        count: {type: integer, minimum: 0}
+        results: {type: array, maxItems: 25, items: {$ref: '#/components/schemas/NetworkInterface'}}
+    NetworkInterface:
+      type: object
+      additionalProperties: false
+      required: [id, agent_id, agent_name, workspace_id, name, source, can_manage, original, baseline, current]
+      properties:
+        id: {type: string, format: uuid}
+        agent_id: {type: string, format: uuid}
+        agent_name: {type: string}
+        workspace_id: {type: integer, minimum: 1}
+        name: {type: string}
+        source: {type: string, enum: [fixture, linux.network]}
+        can_manage: {type: boolean}
+        original: {$ref: '#/components/schemas/IdentityReading'}
+        baseline: {$ref: '#/components/schemas/IdentityReading'}
+        current: {$ref: '#/components/schemas/IdentityReading'}
+    IdentityReading:
+      type: object
+      additionalProperties: false
+      required: [id, observed, state, mac, permanent_mac, gateways, addresses, public, first, last]
+      properties:
+        id: {type: string, format: uuid}
+        observed: {type: string, format: date-time}
+        state: {type: string, enum: [up, down, unknown, dormant, lowerlayerdown, testing, notpresent]}
+        mac: {type: string, nullable: true}
+        permanent_mac: {type: string, nullable: true}
+        gateways: {type: array, maxItems: 32, items: {type: string}}
+        addresses: {type: array, maxItems: 32, items: {type: object, additionalProperties: false, required: [family, value], properties: {family: {type: string, enum: [IPv4, IPv6]}, value: {type: string}}}}
+        public: {type: object, additionalProperties: false, required: [ipv4, ipv6], properties: {ipv4: {$ref: '#/components/schemas/EgressCheck'}, ipv6: {$ref: '#/components/schemas/EgressCheck'}}}
+        first: {type: object, properties: {ipv4: {$ref: '#/components/schemas/EgressCheck'}, ipv6: {$ref: '#/components/schemas/EgressCheck'}}, additionalProperties: false}
+        last: {type: object, properties: {ipv4: {$ref: '#/components/schemas/EgressCheck'}, ipv6: {$ref: '#/components/schemas/EgressCheck'}}, additionalProperties: false}
+    HistoryPage:
+      type: object
+      additionalProperties: false
+      required: [count, results]
+      properties:
+        count: {type: integer, minimum: 0}
+        results: {type: array, maxItems: 25, items: {$ref: '#/components/schemas/NetworkObservation'}}
+    NetworkObservation:
+      type: object
+      additionalProperties: false
+      required: [event_id, delivery, snapshot, change, selection, capture, route]
+      properties:
+        event_id: {type: string, format: uuid}
+        delivery: {type: string, enum: [pending, indexed, failed]}
+        snapshot: {$ref: '#/components/schemas/IdentityReading'}
+        change: {$ref: '#/components/schemas/IdentityChange'}
+        selection: {$ref: '#/components/schemas/BaselineSelection'}
+        capture: {$ref: '#/components/schemas/CaptureSummary'}
+        route: {$ref: '#/components/schemas/RouteSummary'}
+    IdentityChange:
+      type: object
+      additionalProperties: false
+      required: [previous, fields, status, cause, actor, job, restoration]
+      properties:
+        previous: {$ref: '#/components/schemas/IdentityReading'}
+        fields: {type: array, maxItems: 7, items: {type: string}}
+        status: {type: string, enum: [unexplained, incomplete]}
+        cause: {type: string}
+        actor: {type: integer, minimum: 0, nullable: true}
+        job: {type: string, format: uuid, nullable: true}
+        restoration: {type: string, nullable: true}
+      nullable: true
+    BaselineSelection:
+      type: object
+      additionalProperties: false
+      required: [previous, actor, at]
+      properties:
+        previous: {type: string, format: uuid}
+        actor: {type: integer, minimum: 0, nullable: true}
+        at: {type: string, format: date-time}
+      nullable: true
+    CaptureSummary:
+      type: object
+      additionalProperties: false
+      required: [id, started, ended, status, dropped]
+      properties:
+        id: {type: string, format: uuid}
+        started: {type: string, format: date-time}
+        ended: {type: string, format: date-time}
+        status: {type: string, enum: [complete, incomplete]}
+        dropped: {type: integer, minimum: 0, maximum: 4294967295}
+      nullable: true
+    RouteSummary:
+      type: object
+      additionalProperties: false
+      required: [id, at, destination, status, hops]
+      properties:
+        id: {type: string, format: uuid}
+        at: {type: string, format: date-time}
+        destination: {type: string}
+        status: {type: string, enum: [reached, incomplete, unavailable]}
+        hops: {type: array, maxItems: 8, items: {$ref: '#/components/schemas/ObservedHop'}}
+      nullable: true
+    FlowPage:
+      type: object
+      additionalProperties: false
+      required: [count, results, trend]
+      properties:
+        count: {type: integer, minimum: 0}
+        results: {type: array, maxItems: 25, items: {$ref: '#/components/schemas/FlowMetadata'}}
+        trend: {type: array, maxItems: 64, items: {type: object, additionalProperties: false, required: [at, protocol, bytes], properties: {at: {type: string, format: date-time}, protocol: {$ref: '#/components/schemas/FlowProtocol'}, bytes: {type: integer, minimum: 1}}}}

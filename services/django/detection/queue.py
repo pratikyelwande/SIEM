@@ -6,6 +6,7 @@ from .models import ScoreJob, Stream
 BGL = re.compile(r"bgl\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)")
 TRANSFORMER = "transformer"
 RULE = "auth_failures"
+IDENTITY = "identity_change"
 FEATURES = "flow5-bgl8-v1"
 
 

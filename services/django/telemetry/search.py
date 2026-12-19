@@ -13,9 +13,12 @@ class Unavailable(Exception):
     """Never forward raw search errors or credentials to the caller."""
 
 
-def call(method, path="", body=None, *, knowledge=False):
+def call(method, path="", body=None, *, knowledge=False, flows=False):
     url = urlsplit(os.getenv("OPENSEARCH_URL", "https://127.0.0.1:9200"))
-    if knowledge:
+    if flows:
+        index = os.getenv("OPENSEARCH_FLOW_INDEX", "siem-flows-v1")
+        prefix = "siem-flows-"
+    elif knowledge:
         index = os.getenv("OPENSEARCH_KNOWLEDGE_INDEX", "siem-knowledge-v1")
         prefix = "siem-knowledge-"
     else:

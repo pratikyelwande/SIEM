@@ -6,6 +6,7 @@ from knowledge.views import investigations
 from telemetry import views as telemetry
 
 routes = [
+    path("network/", include("network.urls")),
     path("incidents/<uuid:pk>/investigations/", investigations),
     path("scoring-jobs/", review.jobs),
     path("alerts/", review.alerts),

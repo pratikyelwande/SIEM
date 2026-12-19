@@ -1,0 +1,57 @@
+{
+  "source": "fixture",
+  "observation_id": "86423497-8d29-4ce8-b208-149909ccad00",
+  "name": "lab0",
+  "observed": "2025-01-01T10:00:30Z",
+  "identity": {
+    "state": "up",
+    "mac": "02:00:00:00:00:01",
+    "permanent_mac": null,
+    "addresses": [
+      "10.20.0.10/24",
+      "2001:db8::10/64"
+    ],
+    "gateways": [
+      "10.20.0.1"
+    ],
+    "ipv4": {
+      "status": "observed",
+      "address": "192.0.2.10",
+      "checked": "2025-01-01T10:00:30Z"
+    },
+    "ipv6": {
+      "status": "error",
+      "address": null,
+      "checked": "2025-01-01T10:00:30Z"
+    }
+  },
+  "capture": {
+    "started": "2025-01-01T10:00:00Z",
+    "ended": "2025-01-01T10:00:30Z",
+    "status": "complete",
+    "dropped": 0,
+    "flows": []
+  },
+  "route": {
+    "at": "2025-01-01T10:00:30Z",
+    "destination": "10.20.2.9",
+    "status": "reached",
+    "hops": [
+      {
+        "ttl": 1,
+        "address": "10.20.0.1",
+        "rtt_ms": 0.4
+      },
+      {
+        "ttl": 2,
+        "address": null,
+        "rtt_ms": null
+      },
+      {
+        "ttl": 3,
+        "address": "10.20.2.9",
+        "rtt_ms": 5.8
+      }
+    ]
+  }
+}

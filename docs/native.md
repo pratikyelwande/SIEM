@@ -154,3 +154,7 @@ The test checks both the Loghub license and BGL digests, takes the final 400 rec
 ## AI Analyst
 
 Follow the [Phase 7 guide](analyst.md) for the pinned sentence encoder, Ollama setup, scoped knowledge publication, investigation workflow and outage checks.
+
+## Network visibility
+
+Follow the [Phase 8 network guide](network.md) to bootstrap the separate flow index, replay synthetic observations and verify analyst masking. Use the same Django project, workers and enrolled agent. Lab adapters and external egress checks are opt-in. The default replay requires neither.

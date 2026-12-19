@@ -70,7 +70,9 @@ class Batch(serializers.Serializer):
 class Search(serializers.Serializer):
     agent_id = serializers.UUIDField(required=False)
     severity = serializers.ChoiceField(choices=SEVERITIES, required=False)
-    source = serializers.ChoiceField(choices=["fixture", "linux.auth"], required=False)
+    source = serializers.ChoiceField(
+        choices=["fixture", "linux.auth", "linux.network"], required=False
+    )
     q = serializers.CharField(max_length=128, required=False)
     page = serializers.IntegerField(min_value=1, max_value=400, default=1)
     since = serializers.DateTimeField(required=False)

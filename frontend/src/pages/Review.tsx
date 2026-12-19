@@ -17,8 +17,16 @@ const link = "text-teal-300 hover:underline underline-offset-4";
 const field = "rounded-md border border-zinc-700 bg-zinc-900 p-2";
 const date = (s: string) => new Date(s).toLocaleString();
 const detector = (row: Pick<ScoreJob, "detector" | "source">) =>
-  (row.detector === "transformer" ? "BGL Transformer" : "Authentication rule") +
-  (row.source === "fixture" ? " · Fixture" : " · Linux auth");
+  (row.detector === "identity_change"
+    ? "Network identity rule"
+    : row.detector === "transformer"
+      ? "BGL Transformer"
+      : "Authentication rule") +
+  (row.source === "fixture"
+    ? " · Fixture"
+    : row.source === "linux.network"
+      ? " · Linux network"
+      : " · Linux auth");
 
 async function load(
   screen: Screen,
@@ -329,10 +337,20 @@ export default function Review({ screen }: { screen: Screen }) {
           <Link
             className={link + " inline-block"}
             to={
-              "/analyst/" + result.data.incident_id + "?alert=" + result.data.id
+              result.data.job.detector === "identity_change"
+                ? "/network?interface_id=" +
+                  result.data.evidence[1].attributes.interface_id +
+                  "&event_id=" +
+                  result.data.evidence[1].event_id
+                : "/analyst/" +
+                  result.data.incident_id +
+                  "?alert=" +
+                  result.data.id
             }
           >
-            Investigate this alert
+            {result.data.job.detector === "identity_change"
+              ? "View identity change"
+              : "Investigate this alert"}
           </Link>
           <p className="break-all text-sm">
             Agent {result.data.job.agent_id} · Scored{" "}
@@ -409,9 +427,15 @@ export default function Review({ screen }: { screen: Screen }) {
           </div>
           <Link
             className={link + " inline-block"}
-            to={"/analyst/" + result.data.id}
+            to={
+              result.data.detector === "identity_change"
+                ? "/network?agent_id=" + result.data.agent_id
+                : "/analyst/" + result.data.id
+            }
           >
-            Ask AI Analyst
+            {result.data.detector === "identity_change"
+              ? "Agent network history"
+              : "Ask AI Analyst"}
           </Link>
           <Actions
             key={result.data.id}

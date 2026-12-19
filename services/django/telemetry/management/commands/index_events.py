@@ -4,6 +4,7 @@ from time import sleep
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
+from network.search import index_capture
 
 from telemetry.models import Delivery
 from telemetry.search import Unavailable, index_document
@@ -36,6 +37,8 @@ def deliver():
     )
     try:
         index_document(item.document)
+        if item.document.get("parser_version") == "network-v1":
+            index_capture(item)
     except Unavailable as exc:
         current.update(
             state="failed" if item.attempts >= MAX_ATTEMPTS else "pending",

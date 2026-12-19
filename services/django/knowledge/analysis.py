@@ -132,7 +132,8 @@ def verified(data, payload):
 def analyze(job, question, collection):
     topic = job.stream.detector
     if (
-        UNSUPPORTED.search(question)
+        topic not in TOPIC
+        or UNSUPPORTED.search(question)
         or any(rx.search(question) for key, rx in TOPIC.items() if key != topic)
         or not (TOPIC[topic].search(question) or GENERAL.search(question))
     ):

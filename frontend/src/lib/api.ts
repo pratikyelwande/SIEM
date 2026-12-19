@@ -123,7 +123,7 @@ const eventPage = z.object({
       schema_version: z.string(),
       parser_version: z.string(),
       message: z.string(),
-      source: z.enum(["fixture", "linux.auth"]),
+      source: z.enum(["fixture", "linux.auth", "linux.network"]),
       severity: z.enum(["info", "warning", "error", "critical"]),
       observed_at_utc: z.string(),
       ingested_at_utc: z.string(),
@@ -147,8 +147,8 @@ const origin = z.object({
   agent_id: uuid,
   agent_name: z.string(),
   workspace_id: z.number(),
-  source: z.enum(["fixture", "linux.auth"]),
-  detector: z.enum(["auth_failures", "transformer"]),
+  source: z.enum(["fixture", "linux.auth", "linux.network"]),
+  detector: z.enum(["auth_failures", "transformer", "identity_change"]),
 });
 const job = origin
   .extend({
@@ -166,8 +166,17 @@ const job = origin
     unknown_tokens: z.number().nullable(),
     scored_at: z.string().nullable(),
     rationale: z.string(),
-    event_ids: z.array(uuid).min(3).max(8),
+    event_ids: z.array(uuid).min(2).max(8),
   })
+  .refine(
+    (j) =>
+      j.event_ids.length ===
+      (j.detector === "transformer"
+        ? 8
+        : j.detector === "identity_change"
+          ? 2
+          : 3),
+  )
   .refine((j) =>
     j.state === "complete"
       ? j.score !== null && j.threshold !== null && !!j.scored_at
@@ -317,7 +326,12 @@ const investigation = z
   .refine(
     (r) =>
       new Set(r.event_ids).size === r.event_ids.length &&
-      r.event_ids.length === (r.detector === "transformer" ? 8 : 3) &&
+      r.event_ids.length ===
+        (r.detector === "transformer"
+          ? 8
+          : r.detector === "identity_change"
+            ? 2
+            : 3) &&
       (r.status === "grounded"
         ? r.finding !== null &&
           r.document !== null &&
@@ -350,5 +364,149 @@ export const analystApi = {
     return pageOf(investigation.refine((r) => r.incident_id === id)).parse(
       await request(analystPath(id) + "?page=" + page, undefined, signal),
     );
+  },
+};
+
+const when = z.string().datetime({ offset: true });
+const egress = z.object({
+  status: z.enum(["observed", "disabled", "error"]),
+  checked: when.nullable(),
+  address: z.string().nullable(),
+});
+const snapshot = z.object({
+  id: uuid,
+  observed: when,
+  state: z.string(),
+  mac: z.string().nullable(),
+  permanent_mac: z.string().nullable(),
+  addresses: z.array(
+    z.object({ family: z.enum(["IPv4", "IPv6"]), value: z.string() }),
+  ),
+  gateways: z.array(z.string()),
+  public: z.object({ ipv4: egress, ipv6: egress }),
+  first: z.record(egress),
+  last: z.record(egress),
+});
+const networkInterface = z.object({
+  id: uuid,
+  agent_id: uuid,
+  agent_name: z.string(),
+  workspace_id: z.number(),
+  name: z.string(),
+  source: z.enum(["fixture", "linux.network"]),
+  can_manage: z.boolean(),
+  original: snapshot,
+  baseline: snapshot,
+  current: snapshot,
+});
+const counter = z.number().int().nonnegative();
+const observation = z.object({
+  event_id: uuid,
+  delivery: z.enum(["pending", "indexed", "failed"]),
+  snapshot,
+  change: z
+    .object({
+      previous: snapshot,
+      fields: z.array(z.string()),
+      status: z.enum(["unexplained", "incomplete"]),
+      cause: z.string(),
+      actor: z.number().nullable(),
+      job: uuid.nullable(),
+      restoration: z.string().nullable(),
+    })
+    .nullable(),
+  selection: z
+    .object({ at: when, actor: z.number().nullable(), previous: uuid })
+    .nullable(),
+  capture: z
+    .object({
+      id: uuid,
+      started: when,
+      ended: when,
+      status: z.enum(["complete", "incomplete"]),
+      dropped: counter,
+    })
+    .nullable(),
+  route: z
+    .object({
+      id: uuid,
+      at: when,
+      destination: z.string(),
+      status: z.enum(["reached", "incomplete", "unavailable"]),
+      hops: z
+        .array(
+          z.object({
+            ttl: counter,
+            address: z.string().nullable(),
+            rtt_ms: z.number().nullable(),
+          }),
+        )
+        .max(8),
+    })
+    .nullable(),
+});
+const trend = z.object({
+  at: when,
+  protocol: z.enum(["tcp", "udp", "icmp", "icmpv6", "other"]),
+  bytes: counter,
+});
+const flow = trend.extend({
+  direction: z.enum(["in", "out"]),
+  src: z.string(),
+  dst: z.string(),
+  src_port: counter.nullable(),
+  dst_port: counter.nullable(),
+  length: counter,
+  packets: counter,
+  duration_ms: counter,
+});
+export type Interface = z.infer<typeof networkInterface>;
+export type Observation = z.infer<typeof observation>;
+export type Snapshot = z.infer<typeof snapshot>;
+
+export const networkApi = {
+  async inventory(
+    page: number,
+    agent: string,
+    selected: string,
+    signal: AbortSignal,
+  ) {
+    const params = new URLSearchParams({ page: String(page) });
+    if (agent) params.set("agent_id", uuid.parse(agent));
+    if (selected) params.set("interface_id", uuid.parse(selected));
+    return pageOf(networkInterface).parse(
+      await request("network/interfaces/?" + params, undefined, signal),
+    );
+  },
+  async history(id: string, page: number, event: string, signal: AbortSignal) {
+    const params = new URLSearchParams({ page: String(page) });
+    if (event) params.set("event_id", uuid.parse(event));
+    return pageOf(observation).parse(
+      await request(
+        "network/interfaces/" + uuid.parse(id) + "/history/?" + params,
+        undefined,
+        signal,
+      ),
+    );
+  },
+  async flows(id: string, page: number, protocol: string, signal: AbortSignal) {
+    const params = new URLSearchParams({ page: String(page) });
+    if (protocol) params.set("protocol", protocol);
+    return pageOf(flow)
+      .extend({ trend: z.array(trend).max(64) })
+      .parse(
+        await request(
+          "network/captures/" + uuid.parse(id) + "/flows/?" + params,
+          undefined,
+          signal,
+        ),
+      );
+  },
+  async baseline(id: string, current: string, requestId: string) {
+    const result = await request(
+      "network/interfaces/" + uuid.parse(id) + "/baseline/",
+      { snapshot_id: uuid.parse(current), request_id: uuid.parse(requestId) },
+    );
+    return z.object({ snapshot_id: z.literal(current) }).parse(result);
   },
 };
