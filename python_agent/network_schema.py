@@ -183,7 +183,7 @@ def validate(data):
     for family in FAMILIES:
         item = identity[family]
         fields(item, "status address checked")
-        check(item["status"] in ("disabled", "observed", "error"))
+        check(item["status"] in ("disabled", "observed", "error", "unknown"))
         if item["status"] == "observed":
             address = ip(item["address"])
             check(f"ipv{address.version}" == family)
@@ -193,7 +193,7 @@ def validate(data):
             )
         else:
             check(item["address"] is None)
-        if item["status"] == "disabled":
+        if item["status"] in ("disabled", "unknown"):
             check(item["checked"] is None)
         else:
             check(

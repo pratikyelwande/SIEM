@@ -3,6 +3,8 @@ from ipaddress import ip_interface, ip_network
 from accounts.models import Audit, Membership
 from agents.views import visible
 from django.db import IntegrityError, transaction
+from django.db.models import OuterRef, Subquery
+from django.db.models.fields.json import KeyTextTransform
 from django.shortcuts import get_object_or_404
 from django.views.decorators.cache import never_cache
 from incidents.views import Page, page_data
@@ -13,7 +15,12 @@ from telemetry.search import Unavailable
 
 from python_agent.network_schema import FAMILIES, PROTOCOLS
 
-from .models import BaselineSelection, CaptureSession, NetworkInterface
+from .models import (
+    BaselineSelection,
+    CaptureSession,
+    IdentitySnapshot,
+    NetworkInterface,
+)
 from .planning import window_data
 from .search import retrieve
 
@@ -92,8 +99,15 @@ def inventory(request):
         filters["agent__workspace_id"] = filters.pop("workspace_id")
     if "interface_id" in filters:
         filters["pk"] = filters.pop("interface_id")
+    first_known = (
+        IdentitySnapshot.objects.filter(interface_id=OuterRef("pk"))
+        .annotate(value=KeyTextTransform("mac", "identity"))
+        .filter(value__isnull=False)
+        .order_by("observed")
+    )
     rows = (
         scope(request.user)
+        .annotate(first_mac=Subquery(first_known.values("value")[:1]))
         .filter(**filters)
         .select_related("original", "baseline", "current")
         .order_by("-current__observed", "pk")
@@ -114,6 +128,7 @@ def inventory(request):
             name=row.name,
             source=row.source,
             can_manage=allowed,
+            first_mac=masked(row.first_mac, allowed),
             original=snapshot(row.original, allowed),
             baseline=snapshot(row.baseline, allowed),
             current=snapshot(row.current, allowed),

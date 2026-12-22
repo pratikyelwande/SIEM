@@ -120,7 +120,7 @@ export default function Identity({
     item && r
       ? {
           "Permanent MAC · OS": r.permanent_mac,
-          "First observed MAC": item.original.mac,
+          "First observed MAC": item.first_mac,
           "Active baseline MAC": item.baseline.mac,
           "Current MAC": r.mac,
           "Private IPv4": addresses("IPv4"),

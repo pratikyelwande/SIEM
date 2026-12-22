@@ -67,6 +67,21 @@ class NetworkTests(TestCase):
             format="json",
         )
 
+    def test_first_known_mac_and_unavailable_prior_lookup(self):
+        self.first["identity"].update(
+            mac=None, ipv6=dict(status="unknown", address=None, checked=None)
+        )
+        self.pair()
+        data = self.browser.get(BASE + "interfaces/").json()["results"][0]
+        self.assertIsNone(data["original"]["mac"])
+        self.assertEqual(data["first_mac"], self.change["identity"]["mac"])
+        self.member.role = "analyst"
+        self.member.save()
+        self.assertEqual(
+            self.browser.get(BASE + "interfaces/").json()["results"][0]["first_mac"],
+            "masked",
+        )
+
     def test_profile_observation_backward_compatible(self):
         self.first["identity"]["ipv4_mode"] = "invalid"
         self.assertEqual(self.send(self.first).status_code, 400)

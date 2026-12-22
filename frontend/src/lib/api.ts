@@ -396,7 +396,7 @@ export const analystApi = {
 
 const when = z.string().datetime({ offset: true });
 const egress = z.object({
-  status: z.enum(["observed", "disabled", "error"]),
+  status: z.enum(["observed", "disabled", "error", "unknown"]),
   checked: when.nullable(),
   address: z.string().nullable(),
 });
@@ -440,6 +440,7 @@ const networkInterface = z.object({
   name: z.string(),
   source: z.enum(["fixture", "linux.network"]),
   can_manage: z.boolean(),
+  first_mac: z.string().nullable(),
   original: snapshot,
   baseline: snapshot,
   current: snapshot,
