@@ -14,7 +14,9 @@ const colors = {
 const selectStyle = "h-10 bg-zinc-900 rounded-md border border-zinc-700 px-2";
 export default function Events() {
   const scopes = useAppSelector((s) => s.auth.user?.memberships) ?? [];
-  const [params, setParams] = useState(new URLSearchParams());
+  const [params, setParams] = useState(
+    () => new URLSearchParams(location.search),
+  );
   const [data, setData] = useState<EventPage>();
   const [error, setError] = useState("");
   const [expanded, setExpanded] = useState("");
@@ -88,6 +90,8 @@ export default function Events() {
           <select aria-label="Source" name="source" className={selectStyle}>
             <option value="">All sources</option>
             <option value="linux.auth">Linux auth</option>
+            <option value="linux.system">System</option>
+            <option value="linux.app">Application</option>
             <option value="linux.network">Linux network</option>
             <option value="fixture">Fixtures</option>
           </select>
@@ -101,7 +105,11 @@ export default function Events() {
           <div className="grid md:grid-cols-3 gap-3 mt-3">
             <label>
               Agent UUID
-              <Input name="agent_id" maxLength={36} />
+              <Input
+                name="agent_id"
+                defaultValue={params.get("agent_id") ?? ""}
+                maxLength={36}
+              />
             </label>
             <label>
               From (local)
@@ -172,7 +180,11 @@ export default function Events() {
                         ? "Fixture replay"
                         : event.source === "linux.network"
                           ? "Linux network"
-                          : "Linux auth"}
+                          : event.source === "linux.app"
+                            ? "Application"
+                            : event.source === "linux.system"
+                              ? "System"
+                              : "Linux auth"}
                     </span>
                     <span className="min-w-0 break-words">
                       {event.message}

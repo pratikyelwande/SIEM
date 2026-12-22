@@ -78,6 +78,8 @@ paths:
                 id: {type: string, format: uuid}
                 workspace_id: {type: integer}
                 name: {type: string, maxLength: 100}
+                kind: {$ref: '#/components/schemas/HostKind'}
+                endpoint: {type: string, maxLength: 253}
       responses:
         '201': {$ref: '#/components/responses/Issued'}
         '403': {description: Workspace admin required}
@@ -104,6 +106,42 @@ paths:
       security: [{session: [], csrf: []}]
       responses:
         '200': {description: Admin revoked token, returns agent without secret}
+  /agents/{id}/health/samples/:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      security: [{agent: []}]
+      description: Authenticated health receipt. Six samples per minute. Exact fields, UTC only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - {$ref: '#/components/schemas/HostMetrics'}
+                - type: object
+                  required: [router]
+                  properties:
+                    router:
+                      type: object
+                      nullable: true
+                      required: [interface, observed, devices]
+                      properties:
+                        interface: {type: string}
+                        observed: {type: string, format: date-time}
+                        devices: {type: array, maxItems: 64, items: {type: string, maxLength: 40}}
+      responses:
+        '200': {description: Existing receipt, content: {application/json: {schema: {$ref: '#/components/schemas/SampleReceipt'}}}}
+        '202': {description: Recorded sample, content: {application/json: {schema: {$ref: '#/components/schemas/SampleReceipt'}}}}
+        '400': {description: Invalid sample}
+        '403': {description: Agent mismatch}
+        '409': {description: Conflicting sample ID}
+  /agents/{id}/health/:
+    parameters: [{$ref: '#/components/parameters/Id'}, {$ref: '#/components/parameters/Page'}]
+    get:
+      description: Tenant-scoped health history. Only admins see gateway IPs, endpoint labels and router device aliases.
+      responses:
+        '200': {description: Latest samples first, content: {application/json: {schema: {$ref: '#/components/schemas/HealthPage'}}}}
+        '404': {description: Agent unavailable}
   /agents/{id}/heartbeat/:
     parameters: [{$ref: '#/components/parameters/Id'}]
     post:
@@ -153,7 +191,7 @@ paths:
         - {name: since, in: query, schema: {type: string, format: date-time}}
         - {name: until, in: query, schema: {type: string, format: date-time}}
         - {name: agent_id, in: query, schema: {type: string, format: uuid}}
-        - {name: source, in: query, schema: {type: string, enum: [fixture, linux.auth, linux.network]}}
+        - {name: source, in: query, schema: {type: string, enum: [fixture, linux.auth, linux.network, linux.system, linux.app]}}
         - {name: severity, in: query, schema: {type: string, enum: [info, warning, error, critical]}}
       responses:
         '200':
@@ -534,6 +572,8 @@ components:
         id: {type: string, format: uuid}
         name: {type: string}
         workspace_id: {type: integer}
+        kind: {$ref: '#/components/schemas/HostKind'}
+        endpoint: {type: string, maxLength: 253, nullable: true}
         registered_at: {type: string, format: date-time}
         last_seen: {type: string, format: date-time, nullable: true}
         active: {type: boolean, description: Credential issued, independent of liveness}
@@ -543,7 +583,7 @@ components:
         - {$ref: '#/components/schemas/EventFields'}
         - type: object
           properties:
-            source: {type: string, enum: [fixture, linux.auth]}
+            source: {type: string, enum: [fixture, linux.auth, linux.system, linux.app]}
             attributes:
               type: object
               additionalProperties: false
@@ -561,7 +601,7 @@ components:
         event_type: {type: string, pattern: '^[a-zA-Z0-9_.-]{1,64}$'}
         parser_version: {type: string, pattern: '^[a-zA-Z0-9_.-]{1,64}$'}
         message: {type: string, maxLength: 2048}
-        source: {type: string, enum: [fixture, linux.auth, linux.network]}
+        source: {type: string, enum: [fixture, linux.auth, linux.network, linux.system, linux.app]}
         severity: {type: string, enum: [info, warning, error, critical]}
         attributes:
           type: object
@@ -973,3 +1013,67 @@ components:
         truncated: {type: boolean}
         limit: {type: integer, minimum: 1}
         sha256: {type: string, pattern: '^[a-f0-9]{64}$'}
+    HostKind: {type: string, enum: [unknown, local, physical, virtual, aws, cloud]}
+    SampleReceipt:
+      type: object
+      required: [id]
+      properties:
+        id: {type: string, format: uuid}
+    HostMetrics:
+      type: object
+      required: [id, observed, cpu, memory, memory_bytes, disk, processes, running, connections, interface, link, gateways, signal_dbm, rx_bytes, tx_bytes, connectivity, latency_ms]
+      properties:
+        id: {type: string, format: uuid}
+        observed: {type: string, format: date-time}
+        cpu: {type: number, minimum: 0, maximum: 100}
+        memory: {type: number, minimum: 0, maximum: 100}
+        memory_bytes: {type: integer, minimum: 0}
+        disk: {type: number, minimum: 0, maximum: 100}
+        processes: {type: integer, minimum: 0}
+        running: {type: integer, minimum: 0}
+        connections: {type: integer, nullable: true}
+        interface: {type: string, maxLength: 15}
+        link: {type: string}
+        gateways: {type: array, items: {type: string}, maxItems: 32}
+        signal_dbm: {type: integer, nullable: true, minimum: -127, maximum: -1}
+        rx_bytes: {type: integer, minimum: 0}
+        tx_bytes: {type: integer, minimum: 0}
+        connectivity: {type: string, enum: [disabled, reached, failed]}
+        latency_ms: {type: integer, nullable: true}
+    HealthPage:
+      type: object
+      required: [count, results, agent, heartbeat, daily]
+      properties:
+        count: {type: integer}
+        agent: {$ref: '#/components/schemas/Agent'}
+        heartbeat: {type: string, enum: [never, recent, stale, revoked]}
+        daily:
+          type: array
+          minItems: 7
+          maxItems: 7
+          items:
+            type: object
+            required: [day, samples, events, fixtures]
+            properties:
+              day: {type: string, format: date}
+              samples: {type: integer}
+              events: {type: integer}
+              fixtures: {type: integer}
+        results:
+          type: array
+          maxItems: 25
+          items:
+            allOf:
+              - {$ref: '#/components/schemas/HostMetrics'}
+              - type: object
+                required: [received, router]
+                properties:
+                  received: {type: string, format: date-time}
+                  router:
+                    type: object
+                    nullable: true
+                    required: [observed, count, devices]
+                    properties:
+                      observed: {type: string, format: date-time}
+                      count: {type: integer}
+                      devices: {type: array, nullable: true, items: {type: string}}

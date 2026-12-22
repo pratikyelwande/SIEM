@@ -114,6 +114,10 @@ with tempfile.TemporaryDirectory() as directory, sync_playwright() as pw:
         from network_replay import exercise
 
         exercise(page, state, identity, mail, workspace)
+    if os.environ.get("SIEM_HEALTH_TEST") == "yes":
+        from health_replay import exercise
+
+        exercise(page, state)
     click("Sign out")
     page.get_by_role("button", name="Sign in").wait_for()
     print(

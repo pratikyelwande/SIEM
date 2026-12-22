@@ -15,7 +15,9 @@ class Event(serializers.Serializer):
     event_id = serializers.UUIDField()
     schema_version = serializers.ChoiceField(choices=["1"])
     observed_at_utc = serializers.DateTimeField()
-    source = serializers.ChoiceField(choices=["fixture", "linux.auth"])
+    source = serializers.ChoiceField(
+        choices=["fixture", "linux.auth", "linux.system", "linux.app"]
+    )
     event_type = serializers.RegexField(IDENT)
     severity = serializers.ChoiceField(choices=SEVERITIES)
     message = serializers.CharField(max_length=2048)
@@ -38,6 +40,15 @@ class Event(serializers.Serializer):
         if not data["observed_at_utc"].endswith(("Z", "+00:00")):
             raise serializers.ValidationError("Explicit UTC timestamp required.")
         return super().to_internal_value(data)
+
+    def validate(self, attrs):
+        if attrs["source"] in ("linux.system", "linux.app"):
+            attrs.update(
+                message=attrs["source"] + " " + attrs["severity"] + " entry",
+                event_type=attrs["source"] + ".entry",
+                attributes={"time_basis": "collector"},
+            )
+        return attrs
 
     def validate_observed_at_utc(self, value):
         if value > timezone.now() + timedelta(minutes=5):
@@ -71,7 +82,8 @@ class Search(serializers.Serializer):
     agent_id = serializers.UUIDField(required=False)
     severity = serializers.ChoiceField(choices=SEVERITIES, required=False)
     source = serializers.ChoiceField(
-        choices=["fixture", "linux.auth", "linux.network"], required=False
+        choices=["fixture", "linux.auth", "linux.system", "linux.app", "linux.network"],
+        required=False,
     )
     q = serializers.CharField(max_length=128, required=False)
     page = serializers.IntegerField(min_value=1, max_value=400, default=1)

@@ -102,11 +102,13 @@ def parse(raw, fixture):
     return row
 
 
-def collect(db, path: Path, fixture: bool):
+def collect(db, path: Path, fixture: bool, source="linux.auth"):
     """Commit events and next byte offset together, never advancing past unsaved bytes."""
     if not path.is_file() or path.is_symlink():
         raise ValueError("Expected a regular file")
-    source = "fixture" if fixture else "linux.auth"
+    if source not in ("linux.auth", "linux.system", "linux.app"):
+        raise ValueError("Unsupported log type")
+    source = "fixture" if fixture else source
     key = "cursor:" + source + ":" + str(path.resolve())
     identity = UUID(get(db, "id"))
     with path.open("rb") as stream, db:
@@ -130,7 +132,20 @@ def collect(db, path: Path, fixture: bool):
                 raise ValueError("Oversized input line")
             if not raw.endswith(b"\n") and not fixture:
                 break
-            row = parse(raw, fixture)
+            if source in ("linux.system", "linux.app"):
+                # Keep only severity metadata, even when arbitrary logs contain secrets.
+                match = re.search(rb"(?i)\b(critical|fatal|error|warn(?:ing)?)\b", raw)
+                level = match[1].decode("ascii").lower() if match else "info"
+                severity = {"fatal": "critical", "warn": "warning"}.get(level, level)
+                row = dict(
+                    observed_at_utc=datetime.now(UTC).isoformat(),
+                    event_type=source + ".entry",
+                    severity=severity,
+                    message=source + " " + severity + " entry",
+                    attributes={"time_basis": "collector"},
+                )
+            else:
+                row = parse(raw, fixture)
             origin = "fixture" if fixture else generation
             event_id = str(
                 uuid5(

@@ -1,0 +1,47 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+from python_agent.collector import collect, get, open_state, pending
+from python_agent.health import connectivity, send, wireless
+
+
+class HealthTests(unittest.TestCase):
+    def test_logs_metadata(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "app.log"
+            path.write_text("ERROR raw message with a secret\n")
+            db = open_state(Path(folder))
+            self.addCleanup(db.close)
+            collect(db, path, False, "linux.app")
+            collect(db, path, False, "linux.app")
+            self.assertEqual(len(pending(db)), 1)
+            self.assertEqual(pending(db)[0]["severity"], "error")
+            self.assertNotIn("raw message", str(pending(db)))
+            path.write_text("header\nheader\n wifi0: 0000  35.  -62. -256\n")
+            self.assertEqual(wireless("wifi0", path), -62)
+            self.assertIsNone(wireless("lo", path))
+
+    @patch("python_agent.health.output")
+    def test_connectivity_opt_in(self, run):
+        self.assertEqual(connectivity("lo", False), ("disabled", None))
+        run.assert_not_called()
+        run.return_value = "204"
+        self.assertEqual(connectivity("lo", True)[0], "reached")
+        run.return_value = "302"
+        self.assertEqual(connectivity("lo", True), ("failed", None))
+
+    @patch("python_agent.health.validate")
+    def test_durable_sample(self, validate):
+        with tempfile.TemporaryDirectory() as folder:
+            db = open_state(Path(folder))
+            self.addCleanup(db.close)
+            client = Mock()
+            client.post.side_effect = [ConnectionError(), {"id": "example"}]
+            generate = Mock(return_value={"id": "example"})
+            with self.assertRaises(ConnectionError):
+                send(db, client, generate)
+            send(db, client, generate)
+            generate.assert_called_once()
+            self.assertFalse(get(db, "health.pending"))

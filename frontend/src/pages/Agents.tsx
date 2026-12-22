@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useCallback, useEffect, useState } from "react";
 import { useAppSelector } from "@/store/hooks";
 import { api, message, type Agent } from "@/lib/api";
@@ -72,6 +73,8 @@ export default function Agents() {
                 Number(form.get("workspace")),
                 String(form.get("name")),
                 String(form.get("id")).trim() || undefined,
+                String(form.get("kind")),
+                String(form.get("endpoint")).trim(),
               ),
             );
           }}
@@ -100,6 +103,28 @@ export default function Agents() {
               required
               placeholder="UUID from python -m python_agent --identity"
               className="mt-2"
+            />
+          </label>
+          <label>
+            Machine type
+            <select
+              name="kind"
+              className="block mt-2 w-full rounded-md h-10 bg-zinc-950 px-2"
+            >
+              <option value="local">Local Linux</option>
+              <option value="physical">Physical server</option>
+              <option value="virtual">Virtual machine</option>
+              <option value="aws">AWS EC2</option>
+              <option value="cloud">Other cloud</option>
+            </select>
+          </label>
+          <label className="md:col-span-2">
+            IP or hostname · optional inventory label
+            <Input
+              name="endpoint"
+              maxLength={253}
+              className="mt-2"
+              placeholder="No connection is initiated"
             />
           </label>
           <Button disabled={busy || !!secret}>Register agent</Button>
@@ -173,7 +198,18 @@ export default function Agents() {
                     return (
                       <tr key={agent.id} className="border-t border-zinc-800">
                         <td className="py-5 pr-4">
-                          {agent.name}
+                          {agent.name} · {agent.kind}
+                          {agent.endpoint && (
+                            <div className="text-sm break-all">
+                              {agent.endpoint}
+                            </div>
+                          )}
+                          <Link
+                            className="block text-teal-300 hover:underline"
+                            to={"/agents/" + agent.id + "/health"}
+                          >
+                            View health
+                          </Link>
                           <div className="text-zinc-400 font-mono text-xs">
                             {agent.id}
                           </div>

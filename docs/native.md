@@ -162,3 +162,33 @@ Follow the [Phase 8 network guide](network.md) to bootstrap the separate flow in
 ## Free advisory feeds and training data
 
 Apply the Django migrations to the development database, then follow the [Phase 8.5 guide](advisories.md). The Advisories page runs on PostgreSQL. It requires no paid key, external AI provider, OpenSearch instance or new Python dependency. The public KEV download is an explicit operator command. Offline imports are supported.
+
+## Phase 8.6 · Local Linux host and future servers
+
+One Linux machine can run the SIEM and the first enrolled agent. A local database, API and Vite are sufficient for health readings. Start OpenSearch and its worker for event search. Defer model training and generation when memory is tight. Run only on equipment you own or have approval to monitor. Server registration works with the same agent protocol on physical, virtual, AWS EC2 and other cloud Linux hosts.
+
+1. Follow the enrollment steps above. In **Agents**, select the machine type and optionally enter its IP address or DNS hostname. That label is visible to workspace admins. The server never connects to the label. A registered UUID and secret on the monitored host are required. Use trusted HTTPS for non-loopback endpoints. No AWS keys or public router ports are required.
+2. Install the health dependency in the agent environment. Check the authorized interface name locally and run one sample. Replace `wlan0` with the actual interface. Use the same private `--state` directory as enrollment.
+3. Choose **Agents → View health**. The page refreshes every 30 seconds. Compare sample time to last contact. A recent heartbeat within three minutes does not guarantee a fresh health sample.
+
+```sh
+python -m pip install -r python_agent/health-requirements.txt
+python -m python_agent.health --interface wlan0
+python -m python_agent.health --interface wlan0 --watch
+```
+
+Watch mode waits 60 seconds between samples. Ctrl+C stops the local process. Each run retries one retained sample before reporting new health data. Interface counters measure OS totals. Rates need two samples from the same interface on one page within ten minutes, with nondecreasing counters. Visible TCP and process counts depend on OS permissions. The agent never sends process arguments. Missing Wi-Fi levels, default routes, TCP counts or router exports stay unknown.
+
+Only add `--check-internet` with approval to contact Google's connectivitycheck.gstatic.com over HTTPS. The fixed request uses the chosen interface, a three-second curl timeout and no credentials. Latency includes DNS, TLS and server response. A failed check cannot establish a complete internet outage. No external service is contacted for connectivity by default.
+
+For Jio AirFiber, default gateways, signal strength and traffic counters come from the Linux host. Router capabilities vary. If an authorized local operator can export an inventory, supply `--router-export PATH` with an owner-only, mode 0600 normalized JSON file. Use alias labels only. The file must be refreshed within 15 minutes of each sample. No router login, discovery or device probing is performed.
+
+```json
+{"interface":"wlan0","observed":"2025-01-02T12:00:00Z","devices":["Fixture laptop","Fixture phone"]}
+```
+
+The example is synthetic and deliberately stale. A missing export differs from a valid empty list. Analysts see only the count. Do not pass a raw router backup. For additional network identity observations use [the network collector](network.md).
+
+Optional `--auth-log PATH` uses the existing redacted authentication collector. Only opt in after reviewing what that file contains. Optional `--system-log PATH` and `--app-log PATH` accept permitted local text files, infer a severity and send fixed messages without original text. The log spool is bounded, and collection timestamps are UTC. The daily table separates ingested events from fixtures. For eligible incident feedback see [training preparation](advisories.md).
+
+Health samples persist until a local operator applies retention. Preview with `python services/django/manage.py prune_health --workspace-id 1 --days 30`. Use the actual workspace ID. The explicit `--apply` option removes up to 5,000 expired health records in one audited transaction. The allowed retention window is 7–365 days. It leaves event receipts, incidents and network histories intact.

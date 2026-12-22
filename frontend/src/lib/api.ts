@@ -20,6 +20,8 @@ const agent = z.object({
   name: z.string(),
   workspace_id: z.number(),
   active: z.boolean(),
+  kind: z.enum(["unknown", "local", "physical", "virtual", "aws", "cloud"]),
+  endpoint: z.string().nullable(),
   last_seen: z.string().nullable(),
   registered_at: z.string(),
 });
@@ -96,9 +98,21 @@ export const api = {
       .object({ count: z.number(), results: z.array(agent) })
       .parse(await request("agents/?page=" + page));
   },
-  async register(workspace_id: number, name: string, id?: string) {
+  async register(
+    workspace_id: number,
+    name: string,
+    id?: string,
+    kind = "local",
+    endpoint = "",
+  ) {
     return issued.parse(
-      await request("agents/register/", { workspace_id, name, id }),
+      await request("agents/register/", {
+        workspace_id,
+        name,
+        id,
+        kind,
+        endpoint,
+      }),
     );
   },
   async rotate(id: string) {
@@ -123,7 +137,13 @@ const eventPage = z.object({
       schema_version: z.string(),
       parser_version: z.string(),
       message: z.string(),
-      source: z.enum(["fixture", "linux.auth", "linux.network"]),
+      source: z.enum([
+        "fixture",
+        "linux.auth",
+        "linux.network",
+        "linux.app",
+        "linux.system",
+      ]),
       severity: z.enum(["info", "warning", "error", "critical"]),
       observed_at_utc: z.string(),
       ingested_at_utc: z.string(),
@@ -628,3 +648,58 @@ export const advisoryApi = {
     );
   },
 };
+
+const healthSample = z.object({
+  id: uuid,
+  observed: when,
+  received: when,
+  cpu: z.number(),
+  memory: z.number(),
+  memory_bytes: counter,
+  disk: z.number(),
+  processes: counter,
+  running: counter,
+  connections: counter.nullable(),
+  interface: z.string(),
+  link: z.string(),
+  gateways: z.array(z.string()),
+  signal_dbm: z.number().nullable(),
+  rx_bytes: counter,
+  tx_bytes: counter,
+  connectivity: z.enum(["disabled", "reached", "failed"]),
+  latency_ms: counter.nullable(),
+  router: z
+    .object({
+      observed: when,
+      count: counter,
+      devices: z.array(z.string()).nullable(),
+    })
+    .nullable(),
+});
+const healthPage = pageOf(healthSample).extend({
+  agent,
+  heartbeat: z.enum(["never", "recent", "stale", "revoked"]),
+  daily: z
+    .array(
+      z.object({
+        day: z.string(),
+        events: counter,
+        samples: counter,
+        fixtures: counter,
+      }),
+    )
+    .length(7),
+});
+export async function hostHealth(
+  id: string,
+  page: number,
+  signal: AbortSignal,
+) {
+  return healthPage.parse(
+    await request(
+      "agents/" + uuid.parse(id) + "/health/?page=" + page,
+      undefined,
+      signal,
+    ),
+  );
+}
