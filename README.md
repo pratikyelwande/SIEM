@@ -1,3 +1,7 @@
+# SIEM v3 · Network visibility and change auditing
+
+Start with the [Phase 12 native operator runbook](docs/native.md#phase-12-operator-workflow) on the expanded v3 line. Use the [Jarvis verification checklist](docs/network.md#phase-12a--verify-identity-on-jarvis), [local schedule guide](docs/lab.md#phase-12d--maintenance-and-scheduling) and [Phase 12 report](docs/phase-reports/phase-12.md). The report separates disposable browser tests from outstanding Linux Mint validation.
+
 > **Expanded v3 development** — Follow [native setup](docs/native.md), [model training](docs/ml/README.md), [API contracts](docs/architecture/api.yaml), [AI Analyst](docs/analyst.md), [network visibility](docs/network.md), [free advisory feeds and training data](docs/advisories.md), [host health](docs/phase-reports/phase-8.6.md), [isolated lab tests](docs/lab.md), [managed incident triage](docs/learning.md), the [workspace UI](docs/native.md#phase-11-workspace-ui) and the [Phase 11 report](docs/phase-reports/phase-11.md). The instructions below describe the legacy project and should not be used on this branch.
 
 # SIEM

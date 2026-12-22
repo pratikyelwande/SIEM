@@ -220,3 +220,60 @@ The optional browser replay uses disposable local stores and an in-memory simula
 ## Phase 10 · Managed training
 
 Follow the [managed training guide](learning.md) for PostgreSQL migration, the private artifact directory, the CPU worker, simulation and release recovery. Use **Models** to manage one workspace and family at a time. Training starts disabled. The worker runs outside the web server. A passing candidate still needs explicit admin approval.
+
+## Phase 12 operator workflow
+
+Use `feat/phase-12-network-visibility` from `ai-siem-v3-expanded` at `d410b20`. Never replace a dirty checkout. Keep the existing laptop state and production databases separate. The core needs CPython 3.12, PostgreSQL 16, Node 24 and npm 11. There are no new runtime packages for Phase 12. The old launch scripts do not start this architecture.
+
+### Private transfer to Jarvis
+
+If receiving the private incremental bundle from the cloud checkout, inspect `git status -sb`, `git log -3 --oneline` and `git worktree list` on Jarvis first. In a repository containing the verified base object, set `BUNDLE` to the securely transferred bundle. Check the base, bundle and branch tip without merging. If the destination branch or directory exists, inspect it before going further. These instructions use a fresh working directory.
+
+```sh
+git rev-parse --verify 'd410b20^{commit}'
+git bundle verify "$BUNDLE"
+git bundle list-heads "$BUNDLE"
+git fetch "$BUNDLE" refs/heads/feat/phase-12-network-visibility:refs/heads/feat/phase-12-network-visibility
+git worktree add ../siem-phase12 feat/phase-12-network-visibility
+cd ../siem-phase12
+git status -sb
+git merge-base --is-ancestor d410b20 HEAD
+```
+
+### Local development
+
+Follow Accounts and registry above with a fresh development login and a new database such as `siem12_dev`. Verify the actual database, role and version before reviewing the migration plan. Never reuse a production database, existing agent directory or index. Do not install missing system dependencies, expose ports or change firewall settings as part of this workflow. In both local application shells set the same backend port, for example `export SIEM_DJANGO_PORT=18012`. Keep secrets exclusively in the backend environment.
+
+```sh
+psql -Atc 'select current_database(), current_user, version()'
+python services/django/manage.py check
+python services/django/manage.py migrate --plan
+```
+
+For an existing v3 development copy the expected additions are network migrations 0003, 0004 and 0005. Verify the plan, backup and role before applying it. A new empty database also needs all earlier schema migrations.
+
+```sh
+python services/django/manage.py migrate --noinput
+python services/django/manage.py migrate --check
+python services/django/manage.py runserver 127.0.0.1:18012
+```
+
+In the frontend shell use `cd frontend && npm ci --ignore-scripts && npm run dev -- --host 127.0.0.1 --strictPort`. Use http://127.0.0.1:5173 and create an account. Grant the verified operator admin access locally. Set a new private directory in `STATE`. Run `python -m python_agent --state "$STATE" --identity`. Register the UUID under Agents. Then run `python -m python_agent --state "$STATE" --enroll http://127.0.0.1:18012` and enter the credential privately. Use that state for all subsequent commands.
+
+### Acceptance sequence
+
+1. Follow [Jarvis identity verification](network.md#phase-12a--verify-identity-on-jarvis) without touching link configuration. Compare with local readings and record a redacted pass or exact mismatch. Egress remains disabled.
+2. In a lab workspace approve a single exact owned asset. Follow [operator reports](network.md#phase-12b--operator-reports) to import the first report. Open the agent card and then the Network page. Import the second authorized report. The alert demonstration needs an explicit closed → open transition on the same protocol and port. No transition means no such alert.
+3. Open Network map → Open service alerts → Inspect evidence → Compare reports. Follow both dated sources. Return to the finding and open Review with AI Analyst. Try both supported questions. Leave private generation off for a lower-memory evidence-only run.
+4. Run [local scheduling](lab.md#phase-12d--maintenance-and-scheduling) separately. Verify one read-only inventory receipt and one in-memory simulation. Confirm the simulation label and compare the three simulation readings. Test cancellation and loss of authorization only in a disposable workspace.
+5. Start OpenSearch only for indexed search or flow verification. Follow the existing event and flow bootstrap guides using isolated storage. A fresh authorized export and the existing operator-supplied adapter are prerequisites for live route and flow validation. No browser action performs these measurements.
+
+### Disposable regression and rollback
+
+Use a separate development database, test role and empty disposable event and flow indexes. Bootstrap both mappings and keep competing workers stopped. Run Django test discovery from `services/django`. With unconfigured model credentials and a Playwright interpreter that can launch Chromium, run the command below from the repository root. The child `python` must resolve the backend dependencies. The script creates its own fixture accounts, generates two temporary reports in memory, invokes only the simulator and fixture checks, and downgrades its own test membership.
+
+```sh
+SIEM_DISPOSABLE_TEST=yes SIEM_PHASE12_TEST=yes python scripts/smoke_replay.py
+```
+
+Inspect [network retention](network.md#phase-12e--findings-and-retention) before collecting personal data. For rollback, stop the schedule worker and application writers, preserve the local journal and both stores, and restore a matching backup into an isolated database with the earlier application. Do not reverse migrations against evidence. No version of this runbook requires public access, model promotion or a network configuration change.
