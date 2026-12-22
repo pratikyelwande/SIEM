@@ -91,3 +91,7 @@ To try indexed event search with synthetic events, continue with the [native eve
 ## Project status
 
 SIEM v3 is a development and evaluation project, not a production deployment guide. Start with synthetic telemetry and a disposable local workspace. Before collecting real telemetry, establish authorization, access controls, and retention rules.
+
+## License
+
+The project's original code is licensed under the [MIT License](LICENSE). Third-party dependencies and datasets remain subject to their own terms. See the [research data card](https://github.com/pratikyelwande/SIEM/blob/ai-siem-v3-expanded/docs/ml/data-card.md) for dataset attribution and use restrictions.
