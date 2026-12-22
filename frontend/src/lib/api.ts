@@ -445,6 +445,15 @@ const networkInterface = z.object({
   current: snapshot,
 });
 const counter = z.number().int().nonnegative();
+export const maintenance = z.object({
+  id: uuid,
+  interface: uuid,
+  kind: z.enum(["ip", "mac"]),
+  start: when,
+  end: when,
+  owner: counter.nullable(),
+  reason: z.string().nullable(),
+});
 export const observation = z.object({
   event_id: uuid,
   delivery: z.enum(["pending", "indexed", "failed"]),
@@ -453,6 +462,7 @@ export const observation = z.object({
     .object({
       previous: snapshot,
       fields: z.array(z.string()),
+      windows: z.array(maintenance),
       status: z.enum(["unexplained", "incomplete"]),
       cause: z.string(),
       actor: z.number().nullable(),

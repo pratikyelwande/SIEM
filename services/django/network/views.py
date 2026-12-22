@@ -14,6 +14,7 @@ from telemetry.search import Unavailable
 from python_agent.network_schema import FAMILIES, PROTOCOLS
 
 from .models import BaselineSelection, CaptureSession, NetworkInterface
+from .planning import window_data
 from .search import retrieve
 
 
@@ -135,6 +136,7 @@ def observation(row, allowed):
         else dict(
             previous=snapshot(change.previous, allowed),
             fields=change.fields,
+            windows=[window_data(w, allowed) for w in change.windows.all()],
             status=change.status,
             cause=change.cause,
             actor=change.actor_id if allowed else None,
@@ -181,7 +183,7 @@ def history(request, pk):
         interface.history.select_related(
             "change__previous", "selection", "capture", "route", "delivery"
         )
-        .prefetch_related("route__hops")
+        .prefetch_related("route__hops", "change__windows")
         .order_by("-observed")
     )
     if "event_id" in request.query_params:

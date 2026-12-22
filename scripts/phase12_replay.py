@@ -98,3 +98,45 @@ def exercise(page, state, identity, mail, workspace):
         "PASS topology evidence, missing hop, keyboard list and indexed flow runs",
         flush=True,
     )
+
+    click("Change planning")
+    for kind in ("inventory", "simulation"):
+        page.get_by_label("Activity", exact=True).select_option(kind)
+        start = page.evaluate(
+            "() => {const d=new Date(Date.now()+6000);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,19)}"
+        )
+        page.get_by_label("Start", exact=True).fill(start)
+        with page.expect_response(
+            lambda r: r.url.endswith("/schedules/") and r.request.method == "POST"
+        ) as response:
+            click("Propose schedule", "button")
+        assert response.value.ok
+        key = response.value.json()["id"]
+        cmd = [
+            "python",
+            "-m",
+            "python_agent.schedule",
+            "--state",
+            str(state),
+            "--schedule",
+            key,
+        ]
+        subprocess.run(
+            [*cmd, "--approve", "--watch"],
+            input=key + "\n",
+            text=True,
+            timeout=60,
+            check=True,
+        )
+        subprocess.run(cmd, check=True)
+        page.reload()
+        if kind == "inventory":
+            seen("Inventory evidence")
+        else:
+            seen("Simulation only · rollback verified · Physical restoration unknown")
+    fit(320)
+    fit(1360)
+    print(
+        "PASS scheduled fixture inventory, local approval, simulation and rollback",
+        flush=True,
+    )

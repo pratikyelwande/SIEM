@@ -115,3 +115,40 @@ export const graph = z.object({
     .max(116),
   truncated: z.boolean(),
 });
+const simulation = z
+  .object({ address: z.string(), mac: z.string() })
+  .nullable()
+  .optional();
+export const scheduled = z.object({
+  id,
+  interface: id,
+  name: z.string(),
+  agent: id,
+  source: z.string(),
+  owner: number.nullable(),
+  operator: z.string().nullable(),
+  kind: z.enum(["inventory", "simulation"]),
+  approved: time.nullable(),
+  cancelled: time.nullable(),
+  runs: z
+    .array(
+      z.object({
+        id,
+        due: time,
+        started: time.nullable(),
+        finished: time.nullable(),
+        status: z.string(),
+        rollback: z.string(),
+        event: id.nullable(),
+        result: z
+          .object({
+            before: simulation,
+            observed: simulation,
+            after: simulation,
+            error: z.string().optional(),
+          })
+          .nullable(),
+      }),
+    )
+    .max(24),
+});

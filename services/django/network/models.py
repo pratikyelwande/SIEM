@@ -233,3 +233,60 @@ class ServiceReport(models.Model):
             )
         ]
         ordering = ["-reported", "id"]
+
+
+class MaintenanceWindow(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid4)
+    interface = models.ForeignKey(NetworkInterface, on_delete=models.PROTECT)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    reason = models.CharField(max_length=250)
+    kind = models.CharField(max_length=8)
+    start = models.DateTimeField()
+    end = models.DateTimeField()
+    created = models.DateTimeField(auto_now_add=True)
+    matches = models.ManyToManyField(IdentityChangeEvent, related_name="windows")
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(end__gt=models.F("start")),
+                name="window_end_after_start",
+            )
+        ]
+
+
+class Schedule(models.Model):
+    id = models.UUIDField(primary_key=True)
+    interface = models.ForeignKey(NetworkInterface, on_delete=models.PROTECT)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    kind = models.CharField(max_length=16)
+    start = models.DateTimeField()
+    count = models.PositiveSmallIntegerField()
+    interval = models.PositiveIntegerField()
+    created = models.DateTimeField(auto_now_add=True)
+    approved = models.DateTimeField(null=True)
+    operator = models.CharField(max_length=32, blank=True)
+    approval = models.UUIDField(null=True, unique=True)
+    cancelled = models.DateTimeField(null=True)
+
+
+class Occurrence(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid4)
+    schedule = models.ForeignKey(
+        Schedule, related_name="runs", on_delete=models.PROTECT
+    )
+    due = models.DateTimeField()
+    started = models.DateTimeField(null=True)
+    finished = models.DateTimeField(null=True)
+    status = models.CharField(max_length=16, default="pending")
+    reading = models.ForeignKey(IdentitySnapshot, null=True, on_delete=models.PROTECT)
+    result = models.JSONField(null=True)
+    rollback = models.CharField(max_length=16, blank=True)
+
+    class Meta:
+        ordering = ["due"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["schedule", "due"], name="single_scheduled_occurrence"
+            )
+        ]

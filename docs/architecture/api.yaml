@@ -784,6 +784,84 @@ paths:
                   agents: {type: array, maxItems: 32, items: {type: object, required: [id, name]}}
                   assets: {type: array, maxItems: 12, items: {type: object, required: [id, target, report, at, changes, counts, fixture]}}
                   edges: {type: array, maxItems: 116, items: {type: object, required: [agent, kind, at, endpoint, fixture]}}
+  /network/workspaces/{workspace}/windows/:
+    parameters: [{$ref: '#/components/parameters/Workspace'}]
+    get:
+      parameters: [{$ref: '#/components/parameters/Page'}]
+      responses:
+        '200': {description: Paged windows with restricted reason and owner}
+    post:
+      security: [{session: [], csrf: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [interface, kind, reason, start, end]
+              properties:
+                interface: {type: string, format: uuid}
+                kind: {type: string, enum: [ip, mac]}
+                reason: {type: string, maxLength: 250}
+                start: {type: string, format: date-time}
+                end: {type: string, format: date-time}
+      responses:
+        '201': {description: Administrator recorded a planned window}
+        '409': {description: Overlap on same interface and type}
+  /network/workspaces/{workspace}/schedules/:
+    parameters: [{$ref: '#/components/parameters/Workspace'}]
+    get:
+      parameters: [{$ref: '#/components/parameters/Page'}]
+      responses:
+        '200': {description: Paged finite schedules including ordered run receipts and masked results}
+    post:
+      security: [{session: [], csrf: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, interface, kind, start, interval, count]
+              properties:
+                id: {type: string, format: uuid}
+                interface: {type: string, format: uuid}
+                kind: {type: string, enum: [inventory, simulation]}
+                start: {type: string, format: date-time}
+                interval: {type: integer, minimum: 120, maximum: 86400}
+                count: {type: integer, minimum: 1, maximum: 24}
+      responses:
+        '201': {description: Schedule pending independent local approval}
+        '200': {description: Idempotent proposal retry}
+        '409': {description: Schedule identifier conflict}
+  /network/workspaces/{workspace}/schedules/{id}/cancel/:
+    parameters: [{$ref: '#/components/parameters/Workspace'}, {$ref: '#/components/parameters/Id'}]
+    post:
+      security: [{session: [], csrf: []}]
+      responses:
+        '200': {description: Future starts cancelled}
+  /network/schedules/{id}/local/:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      security: [{agent: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: {type: string, enum: [preview, approve, claim, finish]}
+                approval: {type: string, format: uuid}
+                operator: {type: string}
+                plan: {type: object}
+                run: {type: string, format: uuid}
+                result: {type: object}
+      responses:
+        '200': {description: Fixed plan or local decision receipt}
+        '403': {description: Approval or owner access invalid}
 components:
   parameters:
     LearningFamily: {name: family, in: path, required: true, schema: {$ref: '#/components/schemas/TrainingFamily'}}
@@ -1235,7 +1313,7 @@ components:
     IdentityChange:
       type: object
       additionalProperties: false
-      required: [previous, fields, status, cause, actor, job, restoration]
+      required: [previous, fields, status, cause, actor, job, restoration, windows]
       properties:
         previous: {$ref: '#/components/schemas/IdentityReading'}
         fields: {type: array, maxItems: 7, items: {type: string}}
@@ -1244,6 +1322,7 @@ components:
         actor: {type: integer, minimum: 0, nullable: true}
         job: {type: string, format: uuid, nullable: true}
         restoration: {type: string, nullable: true}
+        windows: {type: array, items: {type: object, required: [id, interface, kind, start, end, owner, reason]}}
       nullable: true
     BaselineSelection:
       type: object

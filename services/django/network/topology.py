@@ -33,7 +33,7 @@ def runs(request, workspace):
             "capture",
             "route",
         )
-        .prefetch_related("route__hops")
+        .prefetch_related("route__hops", "change__windows")
         .order_by("-" + kind + ("__at" if kind == "route" else "__ended"), "pk")
     )
 
@@ -152,7 +152,7 @@ def topology(request, workspace):
     for row in take(
         snapshots.filter(route__isnull=False)
         .select_related("route")
-        .prefetch_related("route__hops")
+        .prefetch_related("route__hops", "change__windows")
         .order_by("-route__at", "pk"),
         4,
     ):

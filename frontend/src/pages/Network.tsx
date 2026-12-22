@@ -419,10 +419,18 @@ function History({ item, event }: { item: Interface; event: string }) {
         <div className="space-y-2">
           <h3 className="text-amber-300">
             Identity change ·{" "}
-            {row.change.status === "incomplete"
-              ? "Incomplete evidence"
-              : "Unexplained"}
+            {row.change.windows.length
+              ? "Matches a planned window"
+              : row.change.status === "incomplete"
+                ? "Incomplete evidence"
+                : "Unexplained"}
           </h3>
+          {row.change.windows.map((w) => (
+            <p key={w.id}>
+              {w.kind.toUpperCase()} · {date(w.start)} to {date(w.end)} ·{" "}
+              {w.reason} · Actor unknown
+            </p>
+          ))}
           <p>
             Changed fields · {row.change.fields.join(", ")} · Cause{" "}
             {row.change.cause}

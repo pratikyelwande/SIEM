@@ -1,0 +1,181 @@
+from datetime import timedelta
+from unittest.mock import patch
+from uuid import uuid4
+
+from django.test import TestCase
+from django.utils import timezone
+
+from python_agent.lab_helper import Simulator, execute
+
+from . import tests
+from .models import NetworkInterface, Occurrence
+
+
+class Planning(TestCase):
+    def setUp(self):
+        tests.NetworkTests.setUp(self)
+        self.assertEqual(tests.NetworkTests.send(self, self.first).status_code, 202)
+        self.i = NetworkInterface.objects.get()
+        self.base = f"/api/v1/network/workspaces/{self.agent.workspace_id}/"
+        self.url = self.base + "schedules/"
+        self.pk = str(uuid4())
+        self.local = f"/api/v1/network/schedules/{self.pk}/local/"
+        self.due = timezone.now() + timedelta(minutes=1)
+
+    def local_post(self, action, **data):
+        return self.sender.post(self.local, dict(action=action, **data), format="json")
+
+    def propose(self, kind="inventory"):
+        data = dict(
+            id=self.pk,
+            kind=kind,
+            interface=str(self.i.pk),
+            start=self.due.isoformat(),
+            count=3,
+            interval=120,
+        )
+        self.assertEqual(
+            self.browser.post(self.url, data, format="json").status_code, 201
+        )
+        self.assertEqual(
+            self.browser.post(self.url, data, format="json").status_code, 200
+        )
+        plan = self.local_post("preview").json()
+        self.auth = dict(plan=plan, approval=str(uuid4()))
+        self.assertEqual(self.local_post("claim", **self.auth).status_code, 403)
+        self.assertEqual(
+            self.local_post("approve", **self.auth, operator="uid:1000").status_code,
+            200,
+        )
+        self.assertEqual(Occurrence.objects.count(), 3)
+        self.assertEqual(
+            self.browser.post(self.local, {}, format="json").status_code, 401
+        )
+
+    def test_once_missed_cancel(self):
+        self.propose()
+        with patch("network.planning.timezone.now", return_value=self.due):
+            claim = self.local_post("claim", **self.auth).json()
+            self.assertEqual(
+                self.local_post("claim", **self.auth).json(), {"wait": True}
+            )
+            result = dict(
+                approval=self.auth["approval"],
+                run=claim["run"],
+                result=dict(event=claim["fixture_event"]),
+            )
+            for _ in range(2):
+                self.assertEqual(self.local_post("finish", **result).status_code, 200)
+        with patch(
+            "network.planning.timezone.now",
+            return_value=self.due + timedelta(seconds=160),
+        ):
+            self.assertEqual(
+                self.local_post("claim", **self.auth).json(), {"wait": True}
+            )
+            self.assertEqual(
+                self.browser.post(
+                    self.url + self.pk + "/cancel/", {}, format="json"
+                ).status_code,
+                200,
+            )
+        self.assertEqual(
+            list(Occurrence.objects.values_list("status", flat=True)),
+            ["complete", "missed", "cancelled"],
+        )
+        self.assertEqual(self.local_post("claim", **self.auth).json(), {"done": True})
+
+    def test_simulation_and_role_loss(self):
+        self.propose("simulation")
+        with patch("network.planning.timezone.now", return_value=self.due):
+            r = self.local_post("claim", **self.auth).json()
+            result = execute(Simulator())
+            self.assertEqual(
+                self.local_post(
+                    "finish",
+                    approval=self.auth["approval"],
+                    run=r["run"],
+                    result=result,
+                ).status_code,
+                200,
+            )
+        self.assertEqual(Occurrence.objects.first().rollback, "verified")
+        self.member.role = "analyst"
+        self.member.save()
+        self.assertEqual(self.local_post("claim", **self.auth).status_code, 403)
+        self.assertEqual(
+            self.browser.post(self.url, {}, format="json").status_code, 403
+        )
+        self.assertNotIn("02:00:", str(self.browser.get(self.url).json()))
+
+    def test_window_matches_only_observed_interval(self):
+        now = timezone.now()
+        body = dict(
+            interface=str(self.i.pk),
+            kind="mac",
+            reason="maintenance",
+            start=now.isoformat(),
+            end=self.due.isoformat(),
+        )
+        self.assertEqual(
+            self.browser.post(self.base + "windows/", body, format="json").status_code,
+            201,
+        )
+        for when, mac, count in [
+            (now + timedelta(seconds=10), "02:00:00:00:00:22", 1),
+            (self.due, "02:00:00:00:00:33", 0),
+        ]:
+            data = dict(
+                self.first,
+                observed=when.isoformat(),
+                capture=None,
+                route=None,
+                observation_id=str(uuid4()),
+                identity=dict(
+                    self.first["identity"],
+                    mac=mac,
+                    ipv4=dict(status="disabled", address=None, checked=None),
+                    ipv6=dict(status="disabled", address=None, checked=None),
+                ),
+            )
+            self.assertEqual(tests.NetworkTests.send(self, data).status_code, 202)
+            self.i.refresh_from_db()
+            change = self.i.current.change
+            self.assertEqual(change.windows.count(), count)
+            self.assertIsNone(change.actor)
+            if not count:
+                self.assertEqual(change.status, "unexplained")
+
+    def test_abandoned_start_stays_unverified_after_restart(self):
+        self.propose("simulation")
+        with patch("network.planning.timezone.now", return_value=self.due):
+            self.assertIn("run", self.local_post("claim", **self.auth).json())
+        with patch(
+            "network.planning.timezone.now",
+            return_value=self.due + timedelta(seconds=100),
+        ):
+            self.assertEqual(
+                self.local_post("claim", **self.auth).json(), {"wait": True}
+            )
+            data = self.browser.get(self.url).json()["results"][0]
+        self.assertEqual(data["runs"][0]["rollback"], "unverified")
+        self.assertEqual(Occurrence.objects.first().status, "unverified")
+
+    def test_namespace_and_unbounded_schedule_denied(self):
+        data = dict(
+            id=self.pk,
+            kind="namespace",
+            interface=str(self.i.pk),
+            start=self.due.isoformat(),
+            count=1,
+            interval=120,
+        )
+        for key in (
+            data,
+            dict(data, kind="inventory", count=100),
+            dict(data, kind="simulation", command="unsafe"),
+        ):
+            self.assertEqual(
+                self.browser.post(self.url, key, format="json").status_code, 400
+            )
+        self.assertFalse(Occurrence.objects.exists())

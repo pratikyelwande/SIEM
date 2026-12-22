@@ -286,7 +286,7 @@ def request_route(db, directory, name):
     return result
 
 
-def prepare(db, args):
+def prepare(db, args, *, observation_id=None):
     if args.fixture:
         data = read_json(args.fixture)
         check(
@@ -309,7 +309,7 @@ def prepare(db, args):
             name=name,
             identity=identity,
             source="linux.network",
-            observation_id=str(uuid4()),
+            observation_id=str(observation_id or uuid4()),
             observed=now().isoformat(),
             **extras,
         )

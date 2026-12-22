@@ -49,3 +49,21 @@ python services/django/manage.py export_lab_examples --workspace-id "$WORKSPACE_
 ```
 
 The audited export accepts 1 to 5,000 verified simulator cycles belonging to fully restored requests. It writes a new mode-0600 JSON file with schema `lab-v1`, a synthetic marker, local request grouping, change flags and two transition labels per cycle. It omits addresses, credentials, raw identifiers and timing. Keep the two transitions and all cycles for one request in the same split. The fixed profile supports data pipeline checks only. It cannot establish production detection accuracy or supply independently reviewed incident labels. No training, promotion or scheduling runs here.
+
+## Phase 12D · Maintenance and scheduling
+
+Use Network → Change planning. Choose the enrolled agent interface, activity, local time and reason. The creating admin owns the window. The service compares a change only with previously recorded windows of the matching type and interface using the observation time, inclusive start and exclusive end. A match provides context. The observer cannot verify who changed a network setting. Real changes remain entirely outside SIEM.
+
+Select read-only inventory or in-memory simulation and a future start. Allow time to preview and approve on the enrolled computer. Each proposal has 1–24 slots separated by 120–86,400 seconds. The simulation uses the existing fixed in-memory lab profile. The selected enrolled interface identifies the approving agent. Simulation cannot select a physical interface. An inventory check on a fixture verifies the latest fixture receipt without reading hardware. A Linux inventory check reads the selected interface with egress and lab adapters disabled.
+
+Set `STATE` to the private enrollment directory and `SCHEDULE` to the displayed schedule UUID. Run the first command to preview a new proposal. Verify the fixed source, kind, interface, dates and bounds. The second command asks for the exact UUID locally. This opt-in worker operates in the foreground. Stop it with Ctrl+C. Use the last command to resume a previously approved schedule with the same local user and enrollment.
+
+```sh
+python -m python_agent.schedule --state "$STATE" --schedule "$SCHEDULE"
+python -m python_agent.schedule --state "$STATE" --schedule "$SCHEDULE" --approve --watch
+python -m python_agent.schedule --state "$STATE" --schedule "$SCHEDULE" --watch
+```
+
+Approval is saved only for that schedule and server. Update by cancelling and proposing a new schedule. The original Phase 9 request flow continues to require per-request approval. This worker accepts no helper, capture, scan or real configuration operation.
+
+Polling occurs every ten seconds. The server claims a single due occurrence under a database lock and skips slots 30 seconds late. No catch-up execution occurs. Missed status is visible even before the next worker poll. A start without evidence becomes unverified after 90 seconds. Recovery retries a saved receipt without repeating the activity. Review missing receipts and pending agent observations before restarting. Cancellation prevents future starts and permits reporting an already started result. A verified simulated rollback describes the in-memory readings only.

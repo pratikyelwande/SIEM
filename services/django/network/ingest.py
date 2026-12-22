@@ -26,6 +26,7 @@ from .models import (
     RouteHop,
     RouteObservation,
 )
+from .planning import match
 
 
 class ObservationThrottle(UserRateThrottle):
@@ -139,9 +140,10 @@ def observe(request):
     interface.current = snapshot
     interface.save()
     if changes:
-        IdentityChangeEvent.objects.create(
+        change = IdentityChangeEvent.objects.create(
             previous=previous, snapshot=snapshot, fields=changes, status=status
         )
+        match(change, interface, observed)
         stream, _ = Stream.objects.get_or_create(
             agent=agent, source=interface.source, detector=IDENTITY
         )
