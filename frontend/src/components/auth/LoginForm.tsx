@@ -53,18 +53,21 @@ const LoginForm: React.FC<LoginFormProps> = ({ onSuccess }) => {
           render={({ field }) => (
             <FormItem>
               <FormLabel>Email</FormLabel>
-              <FormControl>
-                <div className="relative">
-                  <Mail className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+
+              <div className="relative">
+                <Mail className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                <FormControl>
                   <Input
                     aria-label="Email"
                     type="email"
+                    autoComplete="email"
                     placeholder="name@example.com"
                     className="pl-10"
                     {...field}
                   />
-                </div>
-              </FormControl>
+                </FormControl>
+              </div>
+
               <FormMessage />
             </FormItem>
           )}
@@ -76,32 +79,35 @@ const LoginForm: React.FC<LoginFormProps> = ({ onSuccess }) => {
           render={({ field }) => (
             <FormItem>
               <FormLabel>Password</FormLabel>
-              <FormControl>
-                <div className="relative">
-                  <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+
+              <div className="relative">
+                <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                <FormControl>
                   <Input
                     aria-label="Password"
+                    autoComplete="current-password"
                     type={showPassword ? "text" : "password"}
                     placeholder="••••••••"
                     className="pl-10"
                     {...field}
                   />
-                  <Button
-                    type="button"
-                    aria-label="Toggle password visibility"
-                    variant="ghost"
-                    size="icon"
-                    className="absolute right-0 top-0 h-10 w-10 text-muted-foreground"
-                    onClick={() => setShowPassword(!showPassword)}
-                  >
-                    {showPassword ? (
-                      <EyeOff className="h-4 w-4" />
-                    ) : (
-                      <Eye className="h-4 w-4" />
-                    )}
-                  </Button>
-                </div>
-              </FormControl>
+                </FormControl>
+                <Button
+                  type="button"
+                  aria-label="Toggle password visibility"
+                  variant="ghost"
+                  size="icon"
+                  className="absolute right-0 top-0 h-10 w-10 text-muted-foreground"
+                  onClick={() => setShowPassword(!showPassword)}
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </Button>
+              </div>
+
               <FormMessage />
             </FormItem>
           )}

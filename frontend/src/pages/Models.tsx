@@ -4,7 +4,7 @@ import {
   QueryClientProvider,
   useQuery,
 } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { useAppSelector } from "@/store/hooks";
 import {
@@ -582,7 +582,8 @@ function Workspace({
 export default function Models() {
   const [client] = useState(() => new QueryClient());
   const memberships = useAppSelector((s) => s.auth.user?.memberships) ?? [];
-  const [chosen, choose] = useState(0),
+  const [params] = useSearchParams();
+  const [chosen, choose] = useState(Number(params.get("workspace"))),
     [family, setFamily] = useState<Family>("logistic");
   const workspace =
     memberships.find((m) => m.workspace_id === chosen)?.workspace_id ??
@@ -591,7 +592,7 @@ export default function Models() {
     <QueryClientProvider client={client}>
       <div className="space-y-5 text-sm">
         <header className="flex flex-wrap items-end gap-3">
-          <h1 className="mr-auto text-2xl font-semibold">
+          <h1 className="mr-auto w-full sm:w-auto text-2xl font-semibold">
             Models &amp; training
           </h1>
           {workspace && (

@@ -655,6 +655,28 @@ paths:
         '404': {description: Workspace, configured family or incident unavailable}
         '409': {description: Missing approval or incompatible evidence}
         '503': {description: Pinned model unavailable}
+  /workspaces/{workspace}/overview/:
+    get:
+      description: Member summary. UTC calendar buckets including the current partial hour or day. Incident, agent, scoring and champion counts are current totals.
+      parameters:
+        - {$ref: '#/components/parameters/Workspace'}
+        - {name: period, in: query, schema: {type: string, enum: [day, week], default: day}}
+      responses:
+        '200': {description: Workspace report, content: {application/json: {schema: {$ref: '#/components/schemas/Overview'}}}}
+        '400': {description: Invalid query}
+        '401': {description: Session required}
+        '404': {description: Workspace unavailable}
+  /workspaces/{workspace}/audit/:
+    get:
+      description: Administrator-only workspace activity. Omits target identifiers and payloads.
+      parameters:
+        - {$ref: '#/components/parameters/Workspace'}
+        - {$ref: '#/components/parameters/Page'}
+      responses:
+        '200': {description: Workspace report, content: {application/json: {schema: {$ref: '#/components/schemas/AuditPage'}}}}
+        '400': {description: Invalid query}
+        '401': {description: Session required}
+        '404': {description: Workspace unavailable}
 components:
   parameters:
     LearningFamily: {name: family, in: path, required: true, schema: {$ref: '#/components/schemas/TrainingFamily'}}
@@ -704,6 +726,81 @@ components:
               agent: {$ref: '#/components/schemas/Agent'}
               token: {type: string}
   schemas:
+    Overview:
+      type: object
+      required: [workspace, period, as_of, includes_fixtures, series, agents, incidents, scoring, champions, recent]
+      properties:
+        workspace: {type: integer}
+        period: {type: string, enum: [day, week]}
+        as_of: {type: string, format: date-time}
+        includes_fixtures: {type: boolean}
+        champions: {type: integer, minimum: 0}
+        series:
+          type: array
+          description: 24 hourly or 7 daily receipt and alert creation buckets. Fixtures are a subset of events.
+          minItems: 7
+          maxItems: 24
+          items:
+            type: object
+            required: [at, events, fixtures, alerts]
+            properties:
+              at: {type: string, format: date-time}
+              events: {type: integer, minimum: 0}
+              fixtures: {type: integer, minimum: 0}
+              alerts: {type: integer, minimum: 0}
+        recent:
+          type: array
+          maxItems: 5
+          items:
+            type: object
+            required: [id, incident, created, severity, agent, source, detector]
+            properties:
+              id: {type: string, format: uuid}
+              incident: {type: string, format: uuid}
+              created: {type: string, format: date-time}
+              severity: {type: string, enum: [medium, high]}
+              agent: {type: string}
+              source: {type: string, enum: [fixture, linux.auth, linux.network]}
+              detector: {type: string, enum: [auth_failures, transformer, identity_change]}
+        agents:
+          type: object
+          required: [enrolled, recent, never]
+          properties:
+            enrolled: {type: integer, minimum: 0}
+            recent: {type: integer, minimum: 0}
+            never: {type: integer, minimum: 0}
+        incidents:
+          type: object
+          required: [total, high, fixtures]
+          properties:
+            total: {type: integer, minimum: 0}
+            high: {type: integer, minimum: 0}
+            fixtures: {type: integer, minimum: 0}
+        scoring:
+          type: object
+          required: [complete, pending, failed, fixtures]
+          properties:
+            complete: {type: integer, minimum: 0}
+            pending: {type: integer, minimum: 0}
+            failed: {type: integer, minimum: 0}
+            fixtures: {type: integer, minimum: 0}
+    AuditPage:
+      type: object
+      required: [workspace, count, results]
+      properties:
+        workspace: {type: integer}
+        count: {type: integer, minimum: 0}
+        results:
+          type: array
+          maxItems: 25
+          items:
+            type: object
+            required: [id, at, actor, action]
+            properties:
+              id: {type: integer}
+              at: {type: string, format: date-time}
+              actor: {type: string, nullable: true}
+              action: {type: string}
     Credentials:
       type: object
       required: [email, password]

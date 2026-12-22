@@ -3,11 +3,14 @@ from advisories import views as advisory
 from agents import health
 from agents import views as agents
 from django.urls import include, path
+from incidents import overview
 from incidents import views as review
 from knowledge.views import investigations
 from telemetry import views as telemetry
 
 routes = [
+    path("workspaces/<int:workspace>/overview/", overview.overview),
+    path("workspaces/<int:workspace>/audit/", overview.audit),
     path("workspaces/<int:workspace>/learning/<str:family>/", include("learning.urls")),
     path("agents/<uuid:pk>/health/", health.history),
     path("agents/<uuid:pk>/health/samples/", health.receive),

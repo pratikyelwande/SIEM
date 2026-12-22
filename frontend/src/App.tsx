@@ -1,21 +1,24 @@
-import { useEffect, useState } from "react";
+import { lazy, useEffect, useState } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { useAppDispatch } from "@/store/hooks";
 import { loginSuccess, logout } from "@/store/slices/authSlice";
 import { api, ApiError } from "@/lib/api";
 import Auth from "./pages/Auth";
-import Models from "./pages/Models";
-import Lab from "./pages/Lab";
-import HostHealth from "./pages/HostHealth";
-import Agents from "./pages/Agents";
-import Analyst from "./pages/Analyst";
-import Review from "./pages/Review";
-import Events from "./pages/Events";
-import Network from "./pages/Network";
-import Advisories from "./pages/Advisories";
 import PrivateRoute from "./components/routes/PrivateRoute";
 import PublicRoute from "./components/routes/PublicRoute";
 import AppLayout from "./components/layouts/AppLayout";
+
+const Overview = lazy(() => import("./pages/Overview"));
+const Settings = lazy(() => import("./pages/Settings"));
+const Models = lazy(() => import("./pages/Models"));
+const Lab = lazy(() => import("./pages/Lab"));
+const HostHealth = lazy(() => import("./pages/HostHealth"));
+const Agents = lazy(() => import("./pages/Agents"));
+const Analyst = lazy(() => import("./pages/Analyst"));
+const Review = lazy(() => import("./pages/Review"));
+const Events = lazy(() => import("./pages/Events"));
+const Network = lazy(() => import("./pages/Network"));
+const Advisories = lazy(() => import("./pages/Advisories"));
 
 export default function App() {
   const dispatch = useAppDispatch();
@@ -61,6 +64,9 @@ export default function App() {
         </Route>
         <Route element={<PrivateRoute />}>
           <Route element={<AppLayout />}>
+            <Route index element={<Overview />} />
+            <Route path="/dashboard" element={<Navigate to="/" replace />} />
+            <Route path="/settings" element={<Settings />} />
             <Route path="/agents/:id/lab" element={<Lab />} />
             <Route path="/agents/:id/health" element={<HostHealth />} />
             <Route path="/agents" element={<Agents />} />
@@ -78,7 +84,7 @@ export default function App() {
             <Route path="/logs" element={<Navigate to="/events" replace />} />
           </Route>
         </Route>
-        <Route path="*" element={<Navigate to="/agents" replace />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
   );

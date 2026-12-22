@@ -59,6 +59,11 @@ with tempfile.TemporaryDirectory() as directory, sync_playwright() as pw:
     fill("Password", password)
     click("Sign in")
     page.get_by_role("button", name="Register agent").wait_for()
+    if os.environ.get("SIEM_OVERVIEW_TEST") == "yes":
+        click("Overview", "link")
+        page.get_by_text("No events in this period", exact=True).wait_for()
+        page.get_by_text("No alerts in this period", exact=True).wait_for()
+        click("Agents", "link")
     page.reload()
     fill("Agent name", "Browser test")
     fill("Agent ID", identity)
@@ -110,6 +115,10 @@ with tempfile.TemporaryDirectory() as directory, sync_playwright() as pw:
         from incident_replay import exercise
 
         exercise(page, state, agent, identity)
+    if os.environ.get("SIEM_OVERVIEW_TEST") == "yes":
+        from overview_replay import exercise
+
+        exercise(page)
     if os.environ.get("SIEM_NETWORK_TEST") == "yes":
         from network_replay import exercise
 

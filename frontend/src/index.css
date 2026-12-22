@@ -1,37 +1,36 @@
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
   :root {
-    --background: 222 47% 8%;
+    --background: 240 10% 4%;
     --foreground: 210 40% 98%;
 
-    --card: 222 47% 8%;
+    --card: 240 10% 4%;
     --card-foreground: 210 40% 98%;
 
-    --popover: 222 47% 8%;
+    --popover: 240 10% 4%;
     --popover-foreground: 210 40% 98%;
 
-    --primary: 210 40% 98%;
+    --primary: 168 67% 65%;
     --primary-foreground: 222.2 47.4% 11.2%;
 
-    --secondary: 217.2 32.6% 12.5%;
+    --secondary: 240 4% 14%;
     --secondary-foreground: 210 40% 98%;
 
-    --muted: 217.2 32.6% 12.5%;
-    --muted-foreground: 215 20.2% 65.1%;
+    --muted: 240 4% 14%;
+    --muted-foreground: 240 5% 68%;
 
-    --accent: 217.2 32.6% 12.5%;
+    --accent: 240 4% 14%;
     --accent-foreground: 210 40% 98%;
 
     --destructive: 0 62.8% 30.6%;
     --destructive-foreground: 210 40% 98%;
 
-    --border: 217.2 32.6% 12.5%;
-    --input: 217.2 32.6% 12.5%;
-    --ring: 212.7 26.8% 83.9%;
+    --border: 240 4% 14%;
+    --input: 240 4% 23%;
+    --ring: 168 67% 65%;
 
     --radius: 0.5rem;
 
@@ -43,7 +42,7 @@
     --sidebar-accent-foreground: 210 40% 98%;
     --sidebar-border: 222 30% 15%;
     --sidebar-ring: 217.2 91.2% 59.8%;
-    
+
     --security-blue: 214 100% 50%;
   }
 }
@@ -54,7 +53,7 @@
   }
 
   body {
-    @apply bg-[#0a0d14] text-foreground;
+    @apply bg-background text-foreground;
   }
 }
 
@@ -62,27 +61,27 @@
   .security-card {
     @apply bg-[#121620] border border-white/10 rounded-lg shadow-lg;
   }
-  
+
   .glow-effect {
     @apply hover:shadow-[0_0_15px_rgba(33,150,243,0.6)] transition-shadow;
   }
-  
+
   .glass-effect {
     @apply backdrop-blur-sm bg-white/5 border border-white/10;
   }
-  
+
   .schedule-item {
     @apply border border-white/10 rounded-lg p-4 bg-[#0a0d14] hover:bg-[#121620] transition-colors;
   }
-  
+
   .status-badge {
     @apply text-xs font-medium px-2.5 py-0.5 rounded-full inline-flex items-center;
   }
-  
+
   .status-badge-active {
     @apply bg-green-500/10 text-green-500;
   }
-  
+
   .status-badge-inactive {
     @apply bg-gray-500/10 text-gray-400;
   }
@@ -92,20 +91,260 @@
   .animate-hover-rise {
     @apply transition-transform duration-300 hover:-translate-y-1;
   }
-  
+
   .animate-hover-glow {
     @apply transition-all duration-300 hover:shadow-[0_0_15px_rgba(33,150,243,0.6)];
   }
-  
+
   .animate-glow-pulse {
     @apply animate-[pulse_2s_cubic-bezier(0.4,0,0.6,1)_infinite];
   }
-  
+
   .animate-spin-slow {
     @apply animate-[spin_3s_linear_infinite];
   }
-  
+
   .animate-icon-bounce {
     @apply animate-[bounce_2s_ease-in-out_infinite];
   }
+}
+
+:root {
+  color-scheme: dark;
+  --mint: #65e1c7;
+  --dim: #a7a7b1;
+  --surface: #151517;
+  --line: #2a2a2e;
+  accent-color: var(--mint);
+  font-family:
+    Inter,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    system-ui,
+    sans-serif;
+}
+body {
+  -webkit-font-smoothing: antialiased;
+}
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 3px;
+}
+:where(a, button, select) {
+  transition:
+    color 0.16s,
+    background-color 0.16s,
+    border-color 0.16s;
+}
+select,
+button:not(:disabled) {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+}
+[role="alert"] {
+  color: #fda4af;
+  overflow-wrap: anywhere;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #f8fafb;
+  font-size: 20px;
+  font-weight: 690;
+  letter-spacing: 0.12em;
+}
+.auth-page {
+  display: grid;
+  min-height: 100svh;
+  grid-template-columns: 1fr 1fr;
+}
+.auth-art {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  border-right: 1px solid #23272a;
+  background: #0e1113;
+}
+.auth-art .brand {
+  position: absolute;
+  left: clamp(32px, 4vw, 76px);
+  top: clamp(32px, 5vh, 76px);
+}
+.auth-art::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image: radial-gradient(#4a5556 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: radial-gradient(ellipse at 50% 45%, #000, transparent 74%);
+  opacity: 0.58;
+}
+.signal {
+  width: 100%;
+  max-height: 61svh;
+  max-width: 850px;
+  mask-image: linear-gradient(90deg, transparent, #000 17% 83%, transparent);
+}
+.auth-caption {
+  text-align: center;
+  padding: 0 26px;
+}
+.auth-caption h1,
+.auth-form h2 {
+  font-size: clamp(26px, 2.25vw, 36px);
+  letter-spacing: -0.04em;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.auth-caption p {
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--dim);
+  margin-top: 12px;
+}
+.auth-side {
+  display: grid;
+  place-items: center;
+  padding: 40px 24px;
+}
+.auth-form {
+  width: min(100%, 380px);
+}
+.auth-form [role="tablist"] {
+  background: #18181b;
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.auth-form [role="tab"] {
+  height: 34px;
+  border-radius: 6px;
+}
+.auth-form [role="tab"][data-state="active"] {
+  background: #303034;
+  box-shadow: 0 1px 3px #0006;
+}
+.auth-form input {
+  background: #111113;
+  padding-left: 39px;
+  height: 44px;
+  border-radius: 8px;
+  border-color: #343438;
+}
+.auth-form input[type="password"],
+.auth-form input[autocomplete$="password"] {
+  padding-right: 44px;
+}
+.auth-form input::placeholder {
+  color: #888894;
+}
+.auth-form form .relative > svg {
+  top: 14px;
+}
+.auth-form form .relative button {
+  height: 44px;
+}
+.auth-form button[type="submit"] {
+  height: 45px;
+  margin-top: 26px;
+  font-weight: 600;
+  border-radius: 8px;
+}
+.auth-form button[type="submit"]:active {
+  transform: translateY(1px);
+}
+.auth-form [role="tabpanel"] {
+  animation: enter 0.25s ease-out;
+}
+.trace {
+  stroke-dasharray: 9 100;
+  stroke-dashoffset: 10;
+  animation: trace 2s ease-out both;
+}
+.float-tile {
+  animation: lift 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes trace {
+  to {
+    stroke-dashoffset: -100;
+  }
+}
+@keyframes lift {
+  from {
+    opacity: 0;
+    transform: translateY(32px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes enter {
+  from {
+    opacity: 0.2;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (max-width: 849px) {
+  .auth-page {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .auth-art {
+    border: 0;
+    background: none;
+    display: block;
+    width: min(calc(100% - 48px), 380px);
+    margin: 0 auto;
+    padding-top: 35px;
+  }
+  .auth-art .brand {
+    position: static;
+  }
+  .signal,
+  .auth-caption,
+  .auth-art::before {
+    display: none;
+  }
+  .auth-side {
+    padding-top: 36px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+  .metric:hover,
+  .auth-form button[type="submit"]:active {
+    transform: none;
+  }
+}
+html[data-reduce-motion="true"] *,
+html[data-reduce-motion="true"] *::before,
+html[data-reduce-motion="true"] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+html[data-reduce-motion="true"] .metric:hover,
+html[data-reduce-motion="true"] .auth-form button[type="submit"]:active {
+  transform: none;
 }

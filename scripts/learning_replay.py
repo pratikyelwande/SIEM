@@ -112,6 +112,7 @@ with sync_playwright() as pw:
     wait("Read-only training history")
     for label in ["Approve candidate", "Queue evaluation", "Roll back", "Save policy"]:
         expect(page.get_by_role("button", name=label)).to_have_count(0)
+    click("Open navigation")
     click("Sign out")
     page.get_by_role("button", name="Sign in").wait_for()
     browser.close()

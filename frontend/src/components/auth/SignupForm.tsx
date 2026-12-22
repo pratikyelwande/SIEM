@@ -53,12 +53,19 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSuccess }) => {
           render={({ field }) => (
             <FormItem>
               <FormLabel>Full Name</FormLabel>
-              <FormControl>
-                <div className="relative">
-                  <User className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-                  <Input aria-label="Full name" className="pl-10" {...field} />
-                </div>
-              </FormControl>
+
+              <div className="relative">
+                <User className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                <FormControl>
+                  <Input
+                    aria-label="Full name"
+                    autoComplete="name"
+                    className="pl-10"
+                    {...field}
+                  />
+                </FormControl>
+              </div>
+
               <FormMessage />
             </FormItem>
           )}
@@ -70,17 +77,20 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSuccess }) => {
           render={({ field }) => (
             <FormItem>
               <FormLabel>Email</FormLabel>
-              <FormControl>
-                <div className="relative">
-                  <Mail className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+
+              <div className="relative">
+                <Mail className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                <FormControl>
                   <Input
                     aria-label="Email"
                     type="email"
+                    autoComplete="email"
                     className="pl-10"
                     {...field}
                   />
-                </div>
-              </FormControl>
+                </FormControl>
+              </div>
+
               <FormMessage />
             </FormItem>
           )}
@@ -92,27 +102,30 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSuccess }) => {
           render={({ field }) => (
             <FormItem>
               <FormLabel>Password</FormLabel>
-              <FormControl>
-                <div className="relative">
-                  <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+
+              <div className="relative">
+                <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                <FormControl>
                   <Input
                     aria-label="Password"
+                    autoComplete="new-password"
                     type={showPassword ? "text" : "password"}
                     className="pl-10"
                     {...field}
                   />
-                  <Button
-                    type="button"
-                    aria-label="Toggle password visibility"
-                    variant="ghost"
-                    size="icon"
-                    className="absolute right-0 top-0 h-10 w-10"
-                    onClick={() => setShowPassword(!showPassword)}
-                  >
-                    {showPassword ? <EyeOff /> : <Eye />}
-                  </Button>
-                </div>
-              </FormControl>
+                </FormControl>
+                <Button
+                  type="button"
+                  aria-label="Toggle password visibility"
+                  variant="ghost"
+                  size="icon"
+                  className="absolute right-0 top-0 h-10 w-10"
+                  onClick={() => setShowPassword(!showPassword)}
+                >
+                  {showPassword ? <EyeOff /> : <Eye />}
+                </Button>
+              </div>
+
               <FormMessage />
             </FormItem>
           )}
@@ -124,27 +137,30 @@ const SignupForm: React.FC<SignupFormProps> = ({ onSuccess }) => {
           render={({ field }) => (
             <FormItem>
               <FormLabel>Confirm Password</FormLabel>
-              <FormControl>
-                <div className="relative">
-                  <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+
+              <div className="relative">
+                <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+                <FormControl>
                   <Input
                     aria-label="Confirm password"
+                    autoComplete="new-password"
                     type={showConfirmPassword ? "text" : "password"}
                     className="pl-10"
                     {...field}
                   />
-                  <Button
-                    type="button"
-                    aria-label="Toggle password visibility"
-                    variant="ghost"
-                    size="icon"
-                    className="absolute right-0 top-0 h-10 w-10"
-                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                  >
-                    {showConfirmPassword ? <EyeOff /> : <Eye />}
-                  </Button>
-                </div>
-              </FormControl>
+                </FormControl>
+                <Button
+                  type="button"
+                  aria-label="Toggle password visibility"
+                  variant="ghost"
+                  size="icon"
+                  className="absolute right-0 top-0 h-10 w-10"
+                  onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                >
+                  {showConfirmPassword ? <EyeOff /> : <Eye />}
+                </Button>
+              </div>
+
               <FormMessage />
             </FormItem>
           )}

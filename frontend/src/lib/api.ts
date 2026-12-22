@@ -1073,3 +1073,80 @@ export const learningApi = {
       .parse(value);
   },
 };
+
+const period = z.enum(["day", "week"]);
+export type Period = z.infer<typeof period>;
+const instant = z.string().datetime({ offset: true });
+const bucket = z
+  .object({ at: instant, events: counter, fixtures: counter, alerts: counter })
+  .refine((b) => b.fixtures <= b.events);
+const overview = z
+  .object({
+    workspace: counter,
+    period,
+    as_of: instant,
+    includes_fixtures: z.boolean(),
+    series: z.array(bucket),
+    agents: z
+      .object({ enrolled: counter, recent: counter, never: counter })
+      .refine((a) => a.recent + a.never <= a.enrolled),
+    incidents: z.object({ total: counter, high: counter, fixtures: counter }),
+    scoring: z.object({
+      complete: counter,
+      pending: counter,
+      failed: counter,
+      fixtures: counter,
+    }),
+    champions: counter,
+    recent: z
+      .array(
+        z.object({
+          id: uuid,
+          incident: uuid,
+          created: instant,
+          severity: z.enum(["medium", "high"]),
+          detector: origin.shape.detector,
+          source: origin.shape.source,
+          agent: z.string(),
+        }),
+      )
+      .max(5),
+  })
+  .refine((o) => o.series.length === (o.period === "week" ? 7 : 24));
+export type OverviewData = z.infer<typeof overview>;
+const auditPage = z.object({
+  workspace: counter,
+  count: counter,
+  results: z
+    .array(
+      z.object({
+        id: counter,
+        at: instant,
+        actor: z.string().nullable(),
+        action: z.string(),
+      }),
+    )
+    .max(25),
+});
+export const workspaceReports = {
+  async overview(workspace: number, range: Period, signal: AbortSignal) {
+    const body = await request(
+      workspaceApi(workspace) + "overview/?period=" + period.parse(range),
+      undefined,
+      signal,
+    );
+    return overview
+      .refine((o) => o.workspace === workspace && o.period === range)
+      .parse(body);
+  },
+  async audit(workspace: number, page: number, signal: AbortSignal) {
+    const body = await request(
+      workspaceApi(workspace) +
+        "audit/?page=" +
+        z.number().int().min(1).max(10000).parse(page),
+      undefined,
+      signal,
+    );
+    return auditPage.refine((o) => o.workspace === workspace).parse(body);
+  },
+};

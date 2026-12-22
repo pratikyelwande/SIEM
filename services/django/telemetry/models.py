@@ -1,5 +1,6 @@
 from agents.models import Agent
 from django.db import models
+from django.db.models.fields.json import KeyTextTransform
 from django.utils import timezone
 
 
@@ -21,4 +22,11 @@ class Delivery(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["agent", "event_id"], name="one_delivery")
         ]
-        indexes = [models.Index(fields=["state", "due"])]
+        indexes = [
+            models.Index(fields=["state", "due"]),
+            models.Index(
+                "agent",
+                KeyTextTransform("ingested_at_utc", "document"),
+                name="receipt_agent_ingestion",
+            ),
+        ]

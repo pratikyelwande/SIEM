@@ -36,6 +36,24 @@ python services/django/manage.py grant_access operator@example.org Lab admin
 
 Reload after access changes. No users inherit access from signup. Admins can register, rotate and revoke agent credentials in their workspaces. Analysts can read. A token is shown only on issue and the server stores its digest. The local grant command records a null web actor. Restrict shell access and retain OS operator audit logs.
 
+## Phase 11 workspace UI
+
+Open http://127.0.0.1:5173/ on the same machine after starting Vite and Django. Sign in or create an account, then follow the membership grant instructions above. The signed-in home page is Overview. If you start at /agents or another protected page, sign-in returns you to the requested page. The dashboard uses PostgreSQL and requires neither an active model nor a search server. Event search needs OpenSearch and indexing. AI and training actions retain their separate prerequisites.
+
+- Select a workspace and 24 hours or 7 days. The URL retains those choices. The chart includes the current partial UTC hour or day. Event counts use Django receipt time, including pending and failed indexing. Alert counts use alert creation time. A fixture notice covers synthetic workspaces, fixture receipts, incidents and scoring jobs. Select Events or Alerts and use Left, Right, Home or End on the bars. The five most recent alerts link to evidence.
+- Active agents have an unrevoked key and a check-in within three minutes. Unseen agents have never checked in. Open incidents include investigations across all time. Scoring jobs include pending and running work, completed jobs and failures. Active triage models count approved versions per family. Neither quantity verifies inference service availability. The existing registry, search and review pages can include other authorized workspaces.
+- The visible overview refreshes once a minute and on demand. A failed request hides the counters and provides Retry. A 401 returns to sign-in. If the event totals differ from search, check time semantics, indexing failures, filters and agent scope before replaying anything.
+- Ctrl+K or Command+K opens page search. Choose a page with the arrow keys and Enter. Escape closes the dialog or mobile menu. Desktop navigation can collapse. Settings shows roles, local collection and retention guidance, and an administrator-only audit history with 25 entries per page. Collector consent, membership changes and retention operations remain local. Only the two display preferences are saved by the new UI in local storage. System reduced motion always overrides animations.
+- Migration telemetry.0002 adds an expression index over agent and server receipt time. Schedule an appropriate maintenance window and reserve disk before applying on an existing development database. Building the index can block writes. No receipt data is rewritten. To undo in an isolated development copy, stop writers, back up and verify the plan with `python services/django/manage.py migrate telemetry 0001 --plan`. Only proceed if the sole change removes the new index. Restore the matching earlier frontend and API together.
+
+With the disposable PostgreSQL and event index setup below, a working system Chromium and Playwright Python, run this from the repository root. Keep the same environment in the worker and web processes. The script creates an account, agent, fixture events and audit entries. Use an empty test instance with no competing workers.
+
+```sh
+SIEM_DISPOSABLE_TEST=yes SIEM_OVERVIEW_TEST=yes python scripts/smoke_replay.py
+```
+
+Add `SIEM_NETWORK_TEST=yes` with a bootstrapped flow index to run the network checks after the administrator audit check. The network scenario ends with analyst access, so run the administrator health and lab scenarios in a separate replay. Use the managed training replay in [learning.md](learning.md) for promotion and rollback. No change to a physical router or cloud account is required.
+
 ## Verification and rollback
 
 In a disposable PostgreSQL environment with a separate test role allowed to create databases, run the following. Do not grant CREATEDB to the application role. Django creates and drops a test database.

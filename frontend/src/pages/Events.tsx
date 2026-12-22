@@ -73,13 +73,13 @@ export default function Events() {
           setParams(next);
         }}
       >
-        <div className="flex gap-3 flex-wrap">
+        <div className="grid grid-cols-2 gap-3 sm:flex sm:flex-wrap">
           <Input
             name="q"
             aria-label="Search messages"
             placeholder="Search messages"
             maxLength={128}
-            className="flex-1 min-w-48"
+            className="col-span-2 sm:flex-1 sm:min-w-48"
           />
           <select aria-label="Severity" name="severity" className={selectStyle}>
             <option value="">All severities</option>
@@ -95,7 +95,7 @@ export default function Events() {
             <option value="linux.network">Linux network</option>
             <option value="fixture">Fixtures</option>
           </select>
-          <Button>
+          <Button className="col-span-2">
             <Search className="w-4 mr-2" />
             Search
           </Button>

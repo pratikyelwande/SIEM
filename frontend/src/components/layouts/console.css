@@ -1,0 +1,238 @@
+/* Shared application shell */
+.console {
+  --gutter: clamp(20px, 3.1vw, 58px);
+  --rail: 232px;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: var(--rail) minmax(0, 1fr);
+  transition: grid-template-columns 0.22s ease;
+}
+.console[data-compact="true"] {
+  --rail: 74px;
+}
+.skip-link {
+  position: fixed;
+  z-index: 60;
+  left: 12px;
+  top: -60px;
+  padding: 10px;
+  background: #18181b;
+}
+.skip-link:focus {
+  top: 10px;
+}
+.desktop-rail {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  overflow: hidden;
+}
+.rail {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: #101012;
+  border-right: 1px solid #242427;
+  white-space: nowrap;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.rail .brand {
+  min-height: 74px;
+  padding: 0 24px;
+  font-size: 18px;
+}
+.rail-links,
+.rail-footer {
+  padding: 0 14px;
+}
+.rail-links {
+  flex: 1;
+}
+.nav-label {
+  display: flex;
+  align-items: end;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #91919c;
+  font-weight: 600;
+  height: 46px;
+  padding: 0 12px 9px;
+}
+.rail-links > div:first-child .nav-label {
+  height: 37px;
+}
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 40px;
+  margin-bottom: 3px;
+  color: #bebec7;
+  padding: 0 12px;
+  border-radius: 7px;
+  font-size: 14px;
+  font-weight: 480;
+}
+.nav-item:hover,
+.icon-button:hover,
+.jump:hover {
+  background: #222226;
+  color: #fafafa;
+}
+.nav-item[aria-current="page"] {
+  background: #17302d;
+  color: #7aecd5;
+}
+.nav-item svg,
+.account svg {
+  flex: none;
+}
+.rail-footer {
+  padding-top: 24px;
+}
+.account {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 0;
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 100%;
+  background: #27272a;
+  color: #efeff3;
+  width: 32px;
+  height: 32px;
+  font-size: 14px;
+}
+.rail[data-compact="true"] :is(.brand, .nav-item, .account) {
+  justify-content: center;
+  padding-inline: 0;
+}
+.rail[data-compact="true"] .nav-label {
+  height: 28px;
+  align-items: center;
+  padding-block: 0;
+}
+.rail[data-compact="true"] .nav-label::before {
+  content: "";
+  width: 100%;
+  border-top: 1px solid #38383b;
+}
+.icon-button {
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 7px;
+  color: #b6b6be;
+  flex: none;
+}
+.icon-button svg {
+  margin: auto;
+}
+.top-bar {
+  height: 64px;
+  display: flex;
+  align-items: center;
+  padding: 0 var(--gutter);
+  gap: 12px;
+  font-size: 13px;
+  color: var(--dim);
+  border-bottom: 1px solid #242427;
+}
+.top-bar > .icon-button {
+  margin-left: -8px;
+}
+.top-divider {
+  height: 18px;
+  width: 1px;
+  background: #323235;
+  margin-right: 4px;
+}
+.jump {
+  margin-left: auto;
+  height: 34px;
+  padding: 0 8px 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #121214;
+}
+.jump kbd {
+  border-radius: 4px;
+  border: 1px solid #36363a;
+  padding: 0 5px;
+  line-height: 18px;
+  font-size: 11px;
+  margin-left: 38px;
+}
+#content {
+  max-width: 1550px;
+  margin: auto;
+  padding: 32px var(--gutter) 48px;
+  overflow-wrap: anywhere;
+}
+#content:focus {
+  outline: none;
+}
+.page-entry {
+  animation: enter 0.28s ease-out;
+}
+#content h1 {
+  font-weight: 610;
+  font-size: clamp(25px, 2.1vw, 32px);
+  line-height: 1.25;
+  letter-spacing: -0.04em;
+}
+#content :where(input, select, textarea) {
+  max-width: 100%;
+}
+#content :where(.bg-zinc-900) {
+  background-color: var(--surface);
+}
+#content :where(section.bg-zinc-900, form.bg-zinc-900) {
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+#content :where(.grid > *) {
+  min-width: 0;
+}
+@media (max-width: 1023px) {
+  .console {
+    display: block;
+  }
+  .desktop-rail {
+    display: none;
+  }
+  .top-bar {
+    height: 56px;
+  }
+  #content {
+    padding-top: 22px;
+  }
+}
+@media (max-width: 639px) {
+  .jump {
+    height: 36px;
+    width: 36px;
+    padding: 0;
+    justify-content: center;
+    border: 0;
+    background: none;
+  }
+  .jump span,
+  .jump kbd {
+    display: none;
+  }
+  #content :where(.flex) {
+    min-width: 0;
+  }
+}
