@@ -678,6 +678,70 @@ paths:
         '400': {description: Invalid query}
         '401': {description: Session required}
         '404': {description: Workspace unavailable}
+  /network/workspaces/{workspace}/assets/:
+    parameters: [{$ref: '#/components/parameters/Workspace'}]
+    get:
+      parameters: [{$ref: '#/components/parameters/Page'}]
+      responses:
+        '200': {description: "Approved and retired assets with UUID, optional agent UUID, approval time, fixture marker and admin-only target"}
+    post:
+      security: [{session: [], csrf: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target, authorized]
+              additionalProperties: false
+              properties:
+                target: {type: string, description: One literal IP}
+                authorized: {type: boolean, enum: [true]}
+                fixture: {type: boolean}
+                agent_id: {type: string, format: uuid}
+      responses:
+        '201': {description: Admin approval recorded}
+        '409': {description: Target already approved}
+  /network/workspaces/{workspace}/assets/{id}/retire/:
+    parameters: [{$ref: '#/components/parameters/Workspace'}, {$ref: '#/components/parameters/Id'}]
+    post:
+      security: [{session: [], csrf: []}]
+      responses:
+        '204': {description: Admin retired approval without changing history}
+  /network/workspaces/{workspace}/assets/{id}/reports/:
+    parameters: [{$ref: '#/components/parameters/Workspace'}, {$ref: '#/components/parameters/Id'}]
+    get:
+      parameters: [{$ref: '#/components/parameters/Page'}]
+      responses:
+        '200': {description: "Report UUIDs, reported and imported timestamps, source and count ordered by descending observation time"}
+  /network/workspaces/{workspace}/reports/:
+    parameters: [{$ref: '#/components/parameters/Workspace'}]
+    post:
+      security: [{session: [], csrf: []}]
+      requestBody:
+        required: true
+        content:
+          application/xml: {schema: {type: string, format: binary, maxLength: 262144}}
+      responses:
+        '201': {description: "Atomic report receipts with id, asset and duplicate per target"}
+        '200': {description: All receipts already exist}
+        '400': {description: Malformed or unsupported XML}
+        '403': {description: Admin or prior approval required}
+        '409': {description: Conflicting report for same asset and timestamp}
+        '413': {description: Report exceeds 256 KiB}
+        '429': {description: Import rate exceeded}
+  /network/workspaces/{workspace}/reports/{id}/:
+    parameters: [{$ref: '#/components/parameters/Workspace'}, {$ref: '#/components/parameters/Id'}]
+    get:
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {name: before, in: query, schema: {type: string, format: uuid}}
+        - {name: protocol, in: query, schema: {type: string, enum: [tcp, udp, sctp]}}
+        - {name: change, in: query, schema: {type: string}}
+        - {name: state, in: query, schema: {type: string}}
+      responses:
+        '200': {description: "Report and optional prior report with paged protocol, port, before and after states, service and change. Port, digest, actor and addresses restricted to admins."}
+        '404': {description: Unavailable report or incompatible comparison}
 components:
   parameters:
     LearningFamily: {name: family, in: path, required: true, schema: {$ref: '#/components/schemas/TrainingFamily'}}

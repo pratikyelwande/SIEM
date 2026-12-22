@@ -36,18 +36,25 @@ export class ApiError extends Error {
   }
 }
 
-async function request(path: string, data?: object, signal?: AbortSignal) {
+export async function request(
+  path: string,
+  data?: object,
+  signal?: AbortSignal,
+) {
   const headers = new Headers({ Accept: "application/json" });
   if (data) {
     const csrf = await request("auth/csrf/");
     headers.set("X-CSRFToken", z.string().min(1).parse(csrf.csrfToken));
-    headers.set("Content-Type", "application/json");
+    headers.set(
+      "Content-Type",
+      data instanceof Blob ? "application/xml" : "application/json",
+    );
   }
   const response = await fetch("/api/v1/" + path, {
     headers,
     credentials: "same-origin",
     method: data ? "POST" : "GET",
-    body: JSON.stringify(data),
+    body: data instanceof Blob ? data : JSON.stringify(data),
     signal: signal ?? AbortSignal.timeout(15000),
     cache: "no-store",
   });

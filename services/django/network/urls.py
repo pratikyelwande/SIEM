@@ -1,8 +1,13 @@
 from django.urls import path
 
-from . import changes, ingest, views
+from . import changes, ingest, reports, views
 
 urlpatterns = [
+    path("workspaces/<int:workspace>/assets/", reports.assets),
+    path("workspaces/<int:workspace>/assets/<uuid:pk>/retire/", reports.retire),
+    path("workspaces/<int:workspace>/assets/<uuid:pk>/reports/", reports.history),
+    path("workspaces/<int:workspace>/reports/", reports.upload),
+    path("workspaces/<int:workspace>/reports/<uuid:pk>/", reports.detail),
     path("agents/<uuid:pk>/changes/", changes.changes),
     path("changes/<uuid:pk>/cancel/", changes.cancel),
     path("changes/<uuid:pk>/local/", changes.local),

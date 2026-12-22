@@ -192,3 +192,44 @@ class NetworkChangeRun(models.Model):
             models.UniqueConstraint(fields=["request", "number"], name="one_lab_cycle")
         ]
         ordering = ["number"]
+
+
+class LabAsset(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid4)
+    workspace = models.ForeignKey("accounts.Workspace", on_delete=models.PROTECT)
+    target = models.GenericIPAddressField()
+    agent = models.ForeignKey("agents.Agent", null=True, on_delete=models.PROTECT)
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    approved = models.DateTimeField(auto_now_add=True)
+    retired = models.DateTimeField(null=True)
+    fixture = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["workspace", "target"],
+                condition=models.Q(retired__isnull=True),
+                name="single_approved_target",
+            )
+        ]
+
+
+class ServiceReport(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid4)
+    asset = models.ForeignKey(
+        LabAsset, related_name="reports", on_delete=models.PROTECT
+    )
+    imported_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    imported = models.DateTimeField(auto_now_add=True)
+    reported = models.DateTimeField()
+    digest = models.CharField(max_length=64)
+    # Normalized, bounded observations. No commands, banners or XML.
+    ports = models.JSONField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["asset", "reported"], name="unique_asset_report"
+            )
+        ]
+        ordering = ["-reported", "id"]

@@ -52,3 +52,16 @@ test("last successes never stand in for a current egress address", async () => {
   assert.equal(egressState({ ...item, status: "error" }), "Failed");
   assert.equal(egressState({ ...item, status: "disabled" }), "Disabled");
 });
+
+test("offline import keeps the XML file intact and enforces session CSRF", async (t) => {
+  const { request } = await import("../src/lib/api.ts");
+  const input = new File(["<nmaprun/>"], "synthetic.xml");
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    if (url.endsWith("/csrf/")) return Response.json({ csrfToken: "nonce" });
+    assert.equal(init.headers.get("Content-Type"), "application/xml");
+    assert.equal(init.headers.get("X-CSRFToken"), "nonce");
+    assert.equal(init.body, input);
+    return Response.json({ reports: [] });
+  });
+  await request("network/workspaces/1/reports/", input);
+});

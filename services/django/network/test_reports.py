@@ -1,0 +1,92 @@
+from django.core.cache import cache
+from django.test import TestCase
+
+from scripts.synthetic_inventory import sample
+
+from . import tests
+from .models import ServiceReport
+
+
+class Inventory(TestCase):
+    def setUp(self):
+        cache.clear()
+        tests.NetworkTests.setUp(self)
+        self.ws = self.agent.workspace_id
+        self.url = f"/api/v1/network/workspaces/{self.ws}/"
+        self.path = self.url + "reports/"
+        self.assets = self.url + "assets/"
+        self.asset = self.browser.post(
+            self.assets,
+            dict(target="192.0.2.20", authorized=True, fixture=True),
+            format="json",
+        ).json()["id"]
+
+    def upload(self, data):
+        return self.browser.post(self.path, data, content_type="application/xml")
+
+    def test_transitions(self):
+        self.assertEqual(self.upload(sample()).status_code, 201)
+        report = self.upload(sample(True)).json()["reports"][0]["id"]
+        self.assertTrue(self.upload(sample(True)).json()["reports"][0]["duplicate"])
+        self.assertEqual(ServiceReport.objects.count(), 2)
+        path = self.path + report + "/"
+        data = self.browser.get(path).json()
+        self.assertEqual(
+            [v["change"] for v in data["results"]],
+            ["confirmed closure", "newly open", "service changed", "not observed"],
+        )
+        self.assertEqual(self.browser.get(path + "?state=open").json()["count"], 2)
+        self.assertEqual(self.browser.get(path + "?before=" + report).status_code, 404)
+        self.assertEqual(
+            self.browser.get(self.assets + self.asset + "/reports/").json()["count"], 2
+        )
+        self.assertEqual(
+            self.browser.get(
+                path.replace(f"workspaces/{self.ws}", "workspaces/99999")
+            ).status_code,
+            404,
+        )
+        self.member.role = "analyst"
+        self.member.save()
+        d = self.browser.get(path).json()
+        self.assertNotIn("192.0.", str(d))
+        self.assertTrue(all(r["port"] is None for r in d["results"]))
+        self.assertEqual(d["results"][2]["after"]["service"], "https")
+        self.assertEqual(self.upload(sample()).status_code, 403)
+        self.assertEqual(
+            self.browser.post(self.assets, {}, format="json").status_code, 403
+        )
+        self.member.delete()
+        self.assertEqual(self.browser.get(path).status_code, 404)
+
+    def test_invalid_and_atomic(self):
+        for body in [
+            b"<broken",
+            b"<!DOCTYPE nmaprun>" + sample(),
+            b'<!DOCTYPE nmaprun [<!ENTITY x SYSTEM "file:///forbidden">]>' + sample(),
+            sample().replace(b'22"', b'99999"'),
+            sample().replace(b"<ports>", b"<script/><ports>"),
+        ]:
+            self.assertEqual(self.upload(body).status_code, 400)
+        self.assertEqual(self.upload(b"x" * 262145).status_code, 413)
+        bad = sample().replace(
+            b"</nmaprun>",
+            b'<host><address addrtype="ipv4" addr="192.0.2.88"/></host></nmaprun>',
+        )
+        self.assertEqual(self.upload(bad).status_code, 403)
+        self.browser.post(self.assets + self.asset + "/retire/", {}, format="json")
+        self.assertEqual(self.upload(sample()).status_code, 403)
+        self.assertFalse(ServiceReport.objects.exists())
+
+    def test_partial_and_conflict(self):
+        self.upload(sample())
+        self.assertEqual(
+            self.upload(sample().replace(b'"closed"', b'"open"')).status_code, 409
+        )
+        key = self.upload(sample(True).replace(b'"closed"', b'"filtered"')).json()[
+            "reports"
+        ][0]["id"]
+        self.assertEqual(
+            self.browser.get(self.path + key + "/").json()["results"][0]["change"],
+            "inconclusive",
+        )

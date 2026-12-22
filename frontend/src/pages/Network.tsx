@@ -1,3 +1,4 @@
+import NetworkTabs from "./NetworkTabs";
 import { Egress } from "./Identity";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -569,7 +570,9 @@ export default function Network() {
             Refresh
           </Button>
         </div>
-        <Inventory key={revision} refresh={reload} />
+        <NetworkTabs key={revision}>
+          <Inventory refresh={reload} />
+        </NetworkTabs>
       </div>
     </QueryClientProvider>
   );

@@ -1,0 +1,78 @@
+.nv {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.nv nav a,
+.nv .act {
+  padding: 0.55rem 0.85rem;
+  border: 1px solid #374151;
+  border-radius: 0.55rem;
+  color: #ccd6df;
+  transition: background 0.18s;
+}
+.nv nav a[aria-current],
+.nv .act:not(:disabled):hover,
+.nv nav a:hover {
+  color: #72ead5;
+  border-color: #26665f;
+  background: #103331;
+}
+.nv :is(select, input:not([type="checkbox"])) {
+  padding: 0.55rem;
+  background: #10151d;
+  color: #e4ebf2;
+  border: 1px solid #36414d;
+  border-radius: 0.45rem;
+  max-width: 100%;
+  min-width: 0;
+}
+.nv .panel {
+  border: 1px solid #2b3542;
+  border-radius: 0.85rem;
+  padding: 1rem;
+  background: rgb(20 26 36 / 0.55);
+  min-width: 0;
+  display: grid;
+  gap: 0.8rem;
+}
+.nv .panel h2,
+.nv .panel h3 {
+  font-weight: 600;
+  font-size: 1rem;
+}
+.nv .row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.8rem;
+}
+.nv .line {
+  padding: 0.75rem 0;
+  border-top: 1px solid #27313e;
+}
+.nv .panel :is(a, strong) {
+  color: #73e5d2;
+  font-weight: 500;
+}
+.nv .panel a:hover {
+  text-decoration: underline;
+}
+.nv .panel small {
+  font-size: 0.8rem;
+  color: #a2b1c1;
+}
+.nv button:disabled {
+  opacity: 0.55;
+}
+.nv :focus-visible {
+  outline: 2px solid #63dacc;
+  outline-offset: 3px;
+}
+.nv .panel > * {
+  min-width: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nv * {
+    transition: none !important;
+  }
+}
