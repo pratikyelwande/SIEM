@@ -1,17 +1,23 @@
 import { Link, useSearchParams } from "react-router-dom";
 import { useAppSelector } from "@/store/hooks";
+import Topology from "./Topology";
 import Services from "./Services";
 import "./visibility.css";
 
 const tabs = {
   identity: "Identity",
   services: "Services",
+  route: "Route hops",
+  capture: "Flow history",
+  map: "Network map",
   assets: "Asset approvals",
 };
 export default function NetworkTabs({
   children,
+  runs,
 }: {
   children: React.ReactNode;
+  runs: (kind: string, ws: number) => React.ReactNode;
 }) {
   const [params, set] = useSearchParams();
   const memberships = useAppSelector((s) => s.auth.user?.memberships) ?? [];
@@ -58,6 +64,10 @@ export default function NetworkTabs({
       </nav>
       {view === "identity" ? (
         children
+      ) : view === "route" || view === "capture" ? (
+        runs(view, ws)
+      ) : view === "map" ? (
+        <Topology key={ws} ws={ws} />
       ) : view === "services" || (view === "assets" && admin) ? (
         <Services key={ws + view} {...props} approving={view === "assets"} />
       ) : (

@@ -445,7 +445,7 @@ const networkInterface = z.object({
   current: snapshot,
 });
 const counter = z.number().int().nonnegative();
-const observation = z.object({
+export const observation = z.object({
   event_id: uuid,
   delivery: z.enum(["pending", "indexed", "failed"]),
   snapshot,

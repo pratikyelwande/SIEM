@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { request } from "./api";
+import { request, observation as reading } from "./api";
 export const id = z.string().uuid(),
   time = z.string().datetime({ offset: true }),
   number = z.number().int().nonnegative();
@@ -68,3 +68,50 @@ export const upload = async (ws: number, file: File) => {
     })
     .parse(await request(root(ws) + "reports/", file));
 };
+export const runs = page(
+  z.object({
+    agent: z.string(),
+    interface: z.string(),
+    id,
+    source: z.enum(["linux.network", "fixture"]),
+    reading,
+  }),
+);
+export const graph = z.object({
+  agents: z.array(z.object({ id, name: z.string() })).max(32),
+  assets: z
+    .array(
+      z.object({
+        id,
+        fixture: z.boolean(),
+        report: id,
+        target: z.string(),
+        at: time,
+        counts: z.record(number),
+        changes: z
+          .array(
+            observation
+              .omit({ before: true, after: true })
+              .extend({ service: z.string().nullable() }),
+          )
+          .max(8),
+      }),
+    )
+    .max(12),
+  edges: z
+    .array(
+      z.object({
+        agent: id,
+        kind: z.string(),
+        at: time,
+        fixture: z.boolean(),
+        endpoint: z.string(),
+        interface: id.optional(),
+        event: id.optional(),
+        asset: id.optional(),
+        report: id.optional(),
+      }),
+    )
+    .max(116),
+  truncated: z.boolean(),
+});

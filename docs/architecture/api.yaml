@@ -742,6 +742,48 @@ paths:
       responses:
         '200': {description: "Report and optional prior report with paged protocol, port, before and after states, service and change. Port, digest, actor and addresses restricted to admins."}
         '404': {description: Unavailable report or incompatible comparison}
+  /network/workspaces/{workspace}/runs/:
+    parameters: [{$ref: '#/components/parameters/Workspace'}]
+    get:
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {name: kind, in: query, required: true, schema: {type: string, enum: [route, capture]}}
+      responses:
+        '200':
+          description: Newest first by measurement time with authorized network reading per run
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  count: {type: integer}
+                  results:
+                    type: array
+                    maxItems: 25
+                    items:
+                      type: object
+                      properties:
+                        id: {type: string, format: uuid}
+                        agent: {type: string}
+                        interface: {type: string}
+                        source: {type: string}
+                        reading: {$ref: '#/components/schemas/NetworkObservation'}
+  /network/workspaces/{workspace}/topology/:
+    parameters: [{$ref: '#/components/parameters/Workspace'}]
+    get:
+      responses:
+        '200':
+          description: Bounded projection with server-masked endpoints and source identifiers
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [agents, assets, edges, truncated]
+                properties:
+                  truncated: {type: boolean}
+                  agents: {type: array, maxItems: 32, items: {type: object, required: [id, name]}}
+                  assets: {type: array, maxItems: 12, items: {type: object, required: [id, target, report, at, changes, counts, fixture]}}
+                  edges: {type: array, maxItems: 116, items: {type: object, required: [agent, kind, at, endpoint, fixture]}}
 components:
   parameters:
     LearningFamily: {name: family, in: path, required: true, schema: {$ref: '#/components/schemas/TrainingFamily'}}

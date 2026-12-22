@@ -1,3 +1,5 @@
+import { runs, get } from "@/lib/visibility";
+import { Pages, Result } from "./NetworkParts";
 import NetworkTabs from "./NetworkTabs";
 import { Egress } from "./Identity";
 import { useState } from "react";
@@ -7,7 +9,7 @@ import {
   QueryClientProvider,
   useQuery,
 } from "@tanstack/react-query";
-import { ArrowRight, Network as NetworkIcon, RefreshCw } from "lucide-react";
+import { Network as NetworkIcon, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   message,
@@ -195,9 +197,6 @@ function Route({ route }: { route: NonNullable<Observation["route"]> }) {
       <ol aria-label="Observed route" className="flex gap-2 flex-wrap">
         {route.hops.map((hop) => (
           <li key={hop.ttl} className="flex items-center min-w-0 gap-2">
-            {hop.ttl > 1 && (
-              <ArrowRight size={15} className={dim} aria-hidden />
-            )}
             <div
               className={
                 "p-3 border rounded-md break-all " +
@@ -209,7 +208,11 @@ function Route({ route }: { route: NonNullable<Observation["route"]> }) {
               <span className={dim}>Hop {hop.ttl}</span>
               <p>{hop.address ?? "Unknown hop"}</p>
               <span className={dim}>
-                {hop.rtt_ms == null ? "RTT unknown" : hop.rtt_ms + " ms"}
+                {!hop.address
+                  ? "No reply"
+                  : hop.rtt_ms == null
+                    ? "RTT unknown"
+                    : hop.rtt_ms + " ms"}
               </span>
             </div>
           </li>
@@ -546,6 +549,64 @@ function Inventory({ refresh }: { refresh: () => void }) {
   );
 }
 
+function Runs({ kind, ws }: { kind: string; ws: number }) {
+  const [page, go] = useState(1);
+  const [selected, select] = useState("");
+  const { data, error } = useQuery({
+    queryKey: ["runs", kind, ws, page],
+    queryFn: ({ signal }) =>
+      get(ws, "runs/?kind=" + kind + "&page=" + page, runs, signal),
+  });
+  if (!data) return <Result error={error} />;
+  const run =
+    data.results.find((v) => v.reading.event_id === selected) ??
+    data.results[0];
+  if (!run) return <p>No {kind} observations available.</p>;
+  const { reading: r } = run;
+  return (
+    <section className="panel">
+      <h2>{kind === "route" ? "Route hops" : "Flow history"}</h2>
+      <div className="row">
+        <select
+          aria-label="Historical run"
+          value={r.event_id}
+          onChange={(e) => select(e.target.value)}
+        >
+          {data.results.map((v) => (
+            <option key={v.reading.event_id} value={v.reading.event_id}>
+              {date(
+                (kind === "route"
+                  ? v.reading.route?.at
+                  : v.reading.capture?.ended) ?? v.reading.snapshot.observed,
+              )}{" "}
+              · {v.agent} · {v.interface} ·{" "}
+              {v.source === "fixture" ? "Fixture" : "Linux"} ·{" "}
+              {v.reading.event_id.slice(0, 8)}
+            </option>
+          ))}
+        </select>
+        <Link
+          to={
+            "/network?workspace=" +
+            ws +
+            "&interface_id=" +
+            run.id +
+            "&event_id=" +
+            r.event_id
+          }
+        >
+          Source snapshot
+        </Link>
+      </div>
+      <Pages n={page} total={data.count} go={go} />
+      {kind === "route" && r.route && <Route route={r.route} />}
+      {kind === "capture" && r.capture && (
+        <Flows key={r.capture.id} capture={r.capture} />
+      )}
+    </section>
+  );
+}
+
 export default function Network() {
   const [client] = useState(
     () =>
@@ -570,7 +631,10 @@ export default function Network() {
             Refresh
           </Button>
         </div>
-        <NetworkTabs key={revision}>
+        <NetworkTabs
+          key={revision}
+          runs={(kind, ws) => <Runs key={kind + ws} kind={kind} ws={ws} />}
+        >
           <Inventory refresh={reload} />
         </NetworkTabs>
       </div>

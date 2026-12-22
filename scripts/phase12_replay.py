@@ -78,3 +78,23 @@ def exercise(page, state, identity, mail, workspace):
         "PASS authorized report imports, deduplication and service comparison",
         flush=True,
     )
+    click("Network map")
+    seen("1 newly open")
+    seen("default gateway")
+    expect(page.locator("main")).not_to_contain_text("reply at hop 2")
+    page.get_by_role("button", name="List view").focus()
+    page.keyboard.press("Enter")
+    seen("Graph view")
+    fit(320)
+    fit(1360)
+    click("Route hops")
+    seen("No reply")
+    subprocess.run(["python", "services/django/manage.py", "index_events"], check=True)
+    click("Flow history")
+    seen("5 matching flows")
+    page.get_by_label("Historical run").select_option(index=1)
+    seen("No traffic observed in this capture.")
+    print(
+        "PASS topology evidence, missing hop, keyboard list and indexed flow runs",
+        flush=True,
+    )
