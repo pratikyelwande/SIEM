@@ -1,0 +1,194 @@
+from uuid import uuid4
+
+from django.conf import settings
+from django.db import models
+
+
+class NetworkInterface(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid4)
+    agent = models.ForeignKey("agents.Agent", on_delete=models.PROTECT)
+    name = models.CharField(max_length=15)
+    source = models.CharField(max_length=16)
+    original = models.ForeignKey(
+        "IdentitySnapshot", on_delete=models.PROTECT, null=True, related_name="+"
+    )
+    baseline = models.ForeignKey(
+        "IdentitySnapshot", on_delete=models.PROTECT, null=True, related_name="+"
+    )
+    current = models.ForeignKey(
+        "IdentitySnapshot", on_delete=models.PROTECT, null=True, related_name="+"
+    )
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["agent", "source", "name"], name="unique_agent_interface"
+            )
+        ]
+
+
+class IdentitySnapshot(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid4)
+    interface = models.ForeignKey(
+        NetworkInterface, on_delete=models.PROTECT, related_name="history"
+    )
+    delivery = models.OneToOneField("telemetry.Delivery", on_delete=models.PROTECT)
+    observed = models.DateTimeField()
+    identity = models.JSONField()
+    first_egress = models.JSONField()
+    last_egress = models.JSONField()
+    digest = models.CharField(max_length=64)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["interface", "observed"], name="unique_interface_time"
+            )
+        ]
+
+
+class IdentityChangeEvent(models.Model):
+    previous = models.ForeignKey(
+        IdentitySnapshot, on_delete=models.PROTECT, related_name="+"
+    )
+    snapshot = models.OneToOneField(
+        IdentitySnapshot, on_delete=models.PROTECT, related_name="change"
+    )
+    fields = models.JSONField()
+    status = models.CharField(max_length=24)
+    cause = models.CharField(max_length=64, default="unknown")
+    actor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True
+    )
+    job = models.UUIDField(null=True)
+    restoration = models.CharField(max_length=32, null=True)
+
+
+class BaselineSelection(models.Model):
+    request_id = models.UUIDField(primary_key=True)
+    snapshot = models.OneToOneField(
+        IdentitySnapshot, on_delete=models.PROTECT, related_name="selection"
+    )
+    previous = models.ForeignKey(
+        IdentitySnapshot, on_delete=models.PROTECT, related_name="+"
+    )
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    at = models.DateTimeField(auto_now_add=True)
+
+
+class CaptureSession(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid4)
+    snapshot = models.OneToOneField(
+        IdentitySnapshot, on_delete=models.PROTECT, related_name="capture"
+    )
+    started = models.DateTimeField()
+    ended = models.DateTimeField()
+    dropped = models.PositiveBigIntegerField()
+    status = models.CharField(max_length=16)
+
+
+class FlowSummary(models.Model):
+    capture = models.ForeignKey(
+        CaptureSession, on_delete=models.PROTECT, related_name="flows"
+    )
+    ordinal = models.PositiveSmallIntegerField()
+    metadata = models.JSONField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["capture", "ordinal"], name="unique_capture_row"
+            )
+        ]
+
+
+class RouteObservation(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid4)
+    snapshot = models.OneToOneField(
+        IdentitySnapshot, on_delete=models.PROTECT, related_name="route"
+    )
+    at = models.DateTimeField()
+    destination = models.GenericIPAddressField()
+    status = models.CharField(max_length=16)
+
+
+class RouteHop(models.Model):
+    route = models.ForeignKey(
+        RouteObservation, on_delete=models.PROTECT, related_name="hops"
+    )
+    ttl = models.PositiveSmallIntegerField()
+    address = models.GenericIPAddressField(null=True)
+    rtt_ms = models.FloatField(null=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["route", "ttl"], name="unique_run_hop")
+        ]
+        ordering = ["ttl"]
+
+
+class NetworkChangeRequest(models.Model):
+    id = models.UUIDField(primary_key=True)
+    agent = models.ForeignKey("agents.Agent", on_delete=models.PROTECT)
+    requester = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created = models.DateTimeField(auto_now_add=True)
+    expires = models.DateTimeField()
+    approved = models.DateTimeField(null=True)
+    operator = models.CharField(max_length=32, blank=True)
+    approval_id = models.UUIDField(null=True)
+    finished = models.DateTimeField(null=True)
+    cancelled = models.DateTimeField(null=True)
+    cancelled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+"
+    )
+    backend = models.CharField(max_length=16)
+    interface = models.CharField(max_length=16)
+    profile = models.CharField(max_length=40)
+    cycles = models.PositiveSmallIntegerField()
+    interval_seconds = models.PositiveSmallIntegerField()
+    original = models.JSONField()
+    proposed = models.JSONField()
+    status = models.CharField(max_length=24, default="requested")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["agent", "interface"],
+                condition=models.Q(
+                    status__in=[
+                        "requested",
+                        "approved",
+                        "running",
+                        "cancel_requested",
+                        "restore_required",
+                    ]
+                ),
+                name="one_lab_test_per_interface",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    cycles__range=(1, 3), interval_seconds__range=(5, 30)
+                ),
+                name="finite_lab_cycles",
+            ),
+        ]
+        indexes = [models.Index(fields=["agent", "-created"])]
+
+
+class NetworkChangeRun(models.Model):
+    request = models.ForeignKey(
+        NetworkChangeRequest, on_delete=models.PROTECT, related_name="runs"
+    )
+    number = models.PositiveSmallIntegerField()
+    receipt = models.UUIDField(unique=True)
+    started = models.DateTimeField(auto_now_add=True)
+    finished = models.DateTimeField(null=True)
+    result = models.JSONField(null=True)
+    status = models.CharField(max_length=24, default="running")
+    rollback = models.CharField(max_length=20, default="pending")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["request", "number"], name="one_lab_cycle")
+        ]
+        ordering = ["number"]

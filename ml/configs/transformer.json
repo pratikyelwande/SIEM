@@ -1,0 +1,8 @@
+{
+  "seed": 31415,
+  "latency_trials": 60,
+  "transformer": {
+    "hidden": 128, "heads": 4, "layers": 2, "ffn": 256,
+    "capacity": 64, "dropout": 0.1, "lr": 0.001, "epochs": 20, "batch": 32
+  }
+}

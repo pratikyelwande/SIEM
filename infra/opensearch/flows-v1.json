@@ -1,0 +1,28 @@
+{
+  "settings": {"number_of_shards": 1, "number_of_replicas": 0},
+  "mappings": {
+    "dynamic": "strict",
+    "properties": {
+      "workspace_id": {"type": "long"},
+      "agent_id": {"type": "keyword"},
+      "capture_id": {"type": "keyword"},
+      "flows": {
+        "type": "nested",
+        "dynamic": "strict",
+        "properties": {
+          "at": {"type": "date"},
+          "direction": {"type": "keyword"},
+          "protocol": {"type": "keyword"},
+          "src": {"type": "ip"},
+          "dst": {"type": "ip"},
+          "src_port": {"type": "integer"},
+          "dst_port": {"type": "integer"},
+          "length": {"type": "integer"},
+          "packets": {"type": "long"},
+          "bytes": {"type": "long"},
+          "duration_ms": {"type": "integer"}
+        }
+      }
+    }
+  }
+}

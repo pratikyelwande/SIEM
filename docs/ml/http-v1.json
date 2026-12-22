@@ -1,0 +1,32 @@
+{
+  "initial": {
+    "loopback_p95_ms": {
+      "bigram": 7.34,
+      "forest": 33.961,
+      "frequency": 10.246,
+      "isolation": 29.101,
+      "logistic": 12.085,
+      "majority": 8.822,
+      "autoencoder": 31.886,
+      "lstm": 5.22,
+      "mlp": 5.856
+    },
+    "warmups": 4,
+    "trials": 20
+  },
+  "after_feature_validation": {
+    "loopback_p95_ms": {
+      "bigram": 12.544,
+      "forest": 14.549,
+      "frequency": 3.206,
+      "isolation": 23.548,
+      "logistic": 9.145,
+      "majority": 5.754,
+      "autoencoder": 4.859,
+      "lstm": 7.726,
+      "mlp": 6.639
+    },
+    "warmups": 4,
+    "trials": 20
+  }
+}

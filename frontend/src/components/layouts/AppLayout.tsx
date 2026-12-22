@@ -1,118 +1,308 @@
-
-import React from "react";
-import { NavLink, useNavigate } from "react-router-dom";
-import { cn } from "@/lib/utils";
-import { 
-  ActivitySquare, 
-  Shield, 
-  Network, 
-  FileSearch, 
-  Bell, 
-  Settings, 
-  BarChart3,
-  HelpCircle,
-  ServerCog,
-  LogOut
+import "./console.css";
+import {
+  Component,
+  type ReactNode,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import {
+  Activity,
+  Bell,
+  Blocks,
+  BookOpen,
+  BrainCircuit,
+  ChevronRight,
+  FileText,
+  FolderOpen,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Monitor,
+  Network,
+  PanelLeft,
+  Search,
+  Settings,
+  Sparkles,
 } from "lucide-react";
-import UserNetworkInfo from "../UserNetworkInfo";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { logout } from "@/store/slices/authSlice";
-import { useToast } from "@/components/ui/use-toast";
+import { api, message } from "@/lib/api";
+import { remember, preference } from "@/lib/preferences";
+import {
+  Sheet,
+  SheetContent,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+  Command,
+  CommandEmpty,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
 
-type NavItemProps = {
-  to: string;
-  icon: React.ElementType;
-  label: string;
-  end?: boolean;
-};
+const groups = [
+  {
+    label: "Operations",
+    items: [
+      ["/", "Overview", LayoutDashboard],
+      ["/events", "Events", FileText],
+      ["/alerts", "Alerts", Bell],
+      ["/incidents", "Incidents", FolderOpen],
+      ["/analyst", "AI Analyst", Sparkles],
+    ],
+  },
+  {
+    label: "Infrastructure",
+    items: [
+      ["/agents", "Agents", Monitor],
+      ["/network", "Network", Network],
+      ["/advisories", "Advisories", BookOpen],
+    ],
+  },
+  {
+    label: "Detection",
+    items: [
+      ["/scoring", "Scoring", Activity],
+      ["/models", "Models", BrainCircuit],
+    ],
+  },
+] as const;
+const settings = ["/settings", "Settings", Settings] as const;
+type Item = (typeof groups)[number]["items"][number] | typeof settings;
+const pages: Item[] = [...groups.flatMap<Item>((g) => [...g.items]), settings];
 
-const NavItem = ({ to, icon: Icon, label, end = false }: NavItemProps) => {
-  return (
-    <NavLink
-      to={to}
-      end={end}
-      className={({ isActive }) =>
-        cn(
-          "flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-all hover:bg-accent",
-          isActive
-            ? "bg-accent text-accent-foreground font-medium"
-            : "text-muted-foreground"
-        )
-      }
-    >
-      <Icon className="h-4 w-4" />
-      <span>{label}</span>
-    </NavLink>
-  );
-};
+class PageBoundary extends Component<{ children: ReactNode }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    if (this.state.failed)
+      return (
+        <p role="alert">
+          This page could not load.{" "}
+          <button className="underline" onClick={() => location.reload()}>
+            Reload page
+          </button>
+        </p>
+      );
+    return this.props.children;
+  }
+}
 
-export default function AppLayout({ children }: { children: React.ReactNode }) {
-  const dispatch = useAppDispatch();
-  const { user } = useAppSelector(state => state.auth);
-  const { toast } = useToast();
+function Jump() {
+  const [open, setOpen] = useState(false);
   const navigate = useNavigate();
-
-  const handleLogout = () => {
-    dispatch(logout());
-    toast({
-      title: "Logged out",
-      description: "You have been successfully logged out",
-    });
-    navigate("/auth");
-  };
-
+  useEffect(() => {
+    function shortcut(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        if (!document.querySelector('[role="dialog"]') || open)
+          setOpen((v) => !v);
+      }
+    }
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  }, [open]);
   return (
-    <div className="min-h-screen flex flex-col bg-[#0a0d14] text-security-light">
-      {/* Header */}
-      <header className="bg-[#0a0d14] border-b border-white/10 py-3 px-4 flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <NavLink to="/" className="flex items-center gap-2 hover:opacity-80 transition-opacity">
-            <Shield className="h-6 w-6 text-security-blue" />
-            <h1 className="text-xl font-bold">SEIM</h1>
-          </NavLink>
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger
+        className="jump"
+        aria-label="Find a page"
+        aria-keyshortcuts="Control+k Meta+k"
+      >
+        <Search size={16} />
+        <span>Find a page</span>
+        <kbd>Ctrl K</kbd>
+      </DialogTrigger>
+      <DialogContent
+        aria-describedby={undefined}
+        className="max-w-[min(92vw,28rem)] p-0 overflow-hidden rounded-xl"
+      >
+        <DialogTitle className="sr-only">Find a page</DialogTitle>
+        <Command label="Navigation">
+          <CommandInput placeholder="Find a page…" />
+          <CommandList className="p-2">
+            <CommandEmpty>No matching pages</CommandEmpty>
+            {pages.map(([to, label, Icon]) => (
+              <CommandItem
+                key={to}
+                value={label}
+                className="cursor-pointer gap-3 py-3"
+                onSelect={() => {
+                  setOpen(false);
+                  navigate(to);
+                }}
+              >
+                <Icon size={17} />
+                {label}
+              </CommandItem>
+            ))}
+          </CommandList>
+        </Command>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export default function AppLayout() {
+  const user = useAppSelector((s) => s.auth.user);
+  const dispatch = useAppDispatch();
+  const [error, setError] = useState("");
+  const [mobile, setMobile] = useState(false);
+  const [compact, setCompact] = useState(() => preference("compact"));
+  const { pathname } = useLocation();
+  const main = useRef<HTMLElement>(null);
+  const current =
+    pages.find(
+      ([to]) => pathname === to || pathname.startsWith(to + "/"),
+    )?.[1] ?? "Overview";
+  useEffect(() => {
+    document.title = current + " · SIEM";
+    main.current?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }, [current, pathname]);
+  useEffect(() => {
+    const wide = window.matchMedia("(min-width: 1024px)");
+    function close() {
+      if (wide.matches) setMobile(false);
+    }
+    wide.addEventListener("change", close);
+    return () => wide.removeEventListener("change", close);
+  }, []);
+  async function signOut() {
+    try {
+      await api.logout();
+      dispatch(logout());
+    } catch (e) {
+      setMobile(false);
+      setError(message(e));
+    }
+  }
+  function navigation(small: boolean) {
+    function item([to, label, Icon]: Item) {
+      return (
+        <NavLink
+          key={to}
+          end={to === "/"}
+          onClick={() => setMobile(false)}
+          to={to}
+          className="nav-item"
+          aria-label={label}
+          title={small ? label : undefined}
+        >
+          <Icon size={18} strokeWidth={1.75} />
+          {!small && label}
+        </NavLink>
+      );
+    }
+    return (
+      <nav className="rail" aria-label="Main" data-compact={small}>
+        <div className="brand">
+          <img src="/siem.svg" alt="" width="28" height="32" />
+          {!small && "SIEM"}
         </div>
-        
-        <div className="flex items-center gap-4">
-          <UserNetworkInfo />
-          <div className="flex items-center gap-3">
-            <span className="text-sm text-muted-foreground mr-2">
-              {user?.name || user?.email}
-            </span>
-            <NavLink to="/alerts" className="p-1 relative hover:text-security-blue transition-colors">
-              <Bell className="h-5 w-5" />
-              <span className="absolute top-0 right-0 h-2 w-2 bg-security-red rounded-full"></span>
-            </NavLink>
-            <NavLink to="/settings" className="p-1 hover:text-security-blue transition-colors">
-              <Settings className="h-5 w-5" />
-            </NavLink>
-            <NavLink to="/help" className="p-1 hover:text-security-blue transition-colors">
-              <HelpCircle className="h-5 w-5" />
-            </NavLink>
-            <button 
-              onClick={handleLogout}
-              className="p-1 hover:text-security-blue transition-colors"
+        <div className="rail-links">
+          {groups.map((g) => (
+            <div key={g.label}>
+              <div className="nav-label">{!small && g.label}</div>
+              {g.items.map(item)}
+            </div>
+          ))}
+        </div>
+        <div className="rail-footer">
+          {item(settings)}
+          <div className="account">
+            {!small && (
+              <>
+                <span className="avatar">
+                  {user?.name.slice(0, 1).toUpperCase()}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-medium">
+                    {user?.name}
+                  </div>
+                  <div className="truncate text-xs text-zinc-400">
+                    {user?.email}
+                  </div>
+                </div>
+              </>
+            )}
+            <button
+              className="icon-button"
+              aria-label="Sign out"
+              title="Sign out"
+              onClick={signOut}
             >
-              <LogOut className="h-5 w-5" />
+              <LogOut size={17} />
             </button>
           </div>
         </div>
-      </header>
-
-      <div className="flex flex-1">
-        {/* Sidebar */}
-        <aside className="w-64 border-r border-white/10 bg-[#0f1219] p-4">
-          <nav className="space-y-1">
-            <NavItem to="/dashboard" icon={BarChart3} label="Dashboard" end />
-            <NavItem to="/portscanner" icon={Network} label="Port Scanner" />
-            <NavItem to="/logs" icon={FileSearch} label="Log Analyzer" />
-            <NavItem to="/monitor" icon={ActivitySquare} label="Network Monitor" />
-            <NavItem to="/servers" icon={ServerCog} label="Server Management" />
-          </nav>
-        </aside>
-
-        {/* Main content */}
-        <main className="flex-1 overflow-auto p-6 bg-[#0a0d14]">
-          {children}
+      </nav>
+    );
+  }
+  return (
+    <div className="console" data-compact={compact}>
+      <a className="skip-link" href="#content">
+        Skip to content
+      </a>
+      <aside className="desktop-rail">{navigation(compact)}</aside>
+      <div className="min-w-0">
+        <header className="top-bar">
+          <Sheet open={mobile} onOpenChange={setMobile}>
+            <SheetTrigger
+              className="icon-button lg:hidden"
+              aria-label="Open navigation"
+            >
+              <Menu size={20} />
+            </SheetTrigger>
+            <SheetContent
+              aria-describedby={undefined}
+              side="left"
+              className="p-0 w-64"
+            >
+              <SheetTitle className="sr-only">Navigation</SheetTitle>
+              {navigation(false)}
+            </SheetContent>
+          </Sheet>
+          <button
+            className="icon-button hidden lg:inline-flex"
+            aria-label={compact ? "Expand navigation" : "Collapse navigation"}
+            aria-expanded={!compact}
+            onClick={() => {
+              remember("compact", !compact);
+              setCompact(!compact);
+            }}
+          >
+            <PanelLeft size={18} />
+          </button>
+          <span className="top-divider" />
+          <Blocks size={15} className="hidden sm:block" />
+          <span className="hidden sm:block">Workspace</span>
+          <ChevronRight size={14} className="hidden sm:block text-zinc-500" />
+          <span className="text-zinc-200">{current}</span>
+          <Jump />
+        </header>
+        <main tabIndex={-1} id="content" ref={main}>
+          {error && <p role="alert">{error}</p>}
+          <div key={pathname.split("/")[1]} className="page-entry">
+            <PageBoundary>
+              <Suspense fallback={<p role="status">Loading page…</p>}>
+                <Outlet />
+              </Suspense>
+            </PageBoundary>
+          </div>
         </main>
       </div>
     </div>

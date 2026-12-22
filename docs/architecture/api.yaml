@@ -1,0 +1,1632 @@
+openapi: 3.0.3
+info: {title: SIEM application API, version: 1.0.0}
+servers: [{url: /api/v1}]
+security: [{session: []}]
+paths:
+  /auth/csrf/:
+    get:
+      security: []
+      responses:
+        '200':
+          description: Obtain a fresh token before each browser POST, including login
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {csrfToken: {type: string}}
+  /auth/signup/:
+    post:
+      security: [{csrf: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - {$ref: '#/components/schemas/Credentials'}
+                - type: object
+                  required: [name]
+                  properties: {name: {type: string, minLength: 2, maxLength: 100}}
+      responses:
+        '201': {description: Created without workspace membership}
+        '409': {description: Address unavailable}
+  /auth/login/:
+    post:
+      security: [{csrf: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Credentials'}
+      responses:
+        '200': {$ref: '#/components/responses/Profile'}
+        '401': {description: Invalid credentials}
+  /auth/me/:
+    get:
+      responses:
+        '200': {$ref: '#/components/responses/Profile'}
+        '401': {description: Session required}
+  /auth/logout/:
+    post:
+      security: [{session: [], csrf: []}]
+      responses:
+        '204': {description: Session invalidated}
+  /agents/:
+    get:
+      parameters: [{name: page, in: query, schema: {type: integer, minimum: 1}}]
+      responses:
+        '200':
+          description: Visible agents, 50 per page
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  count: {type: integer}
+                  results: {type: array, items: {$ref: '#/components/schemas/Agent'}}
+  /agents/register/:
+    post:
+      security: [{session: [], csrf: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [workspace_id, name]
+              properties:
+                id: {type: string, format: uuid}
+                workspace_id: {type: integer}
+                name: {type: string, maxLength: 100}
+                kind: {$ref: '#/components/schemas/HostKind'}
+                endpoint: {type: string, maxLength: 253}
+      responses:
+        '201': {$ref: '#/components/responses/Issued'}
+        '403': {description: Workspace admin required}
+        '409': {description: ID unavailable}
+  /agents/{id}/:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      responses:
+        '200':
+          description: Scoped registry entry
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Agent'}
+        '404': {description: Hidden or absent}
+  /agents/{id}/rotate/:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      security: [{session: [], csrf: []}]
+      responses:
+        '200': {$ref: '#/components/responses/Issued'}
+  /agents/{id}/revoke/:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      security: [{session: [], csrf: []}]
+      responses:
+        '200': {description: Admin revoked token, returns agent without secret}
+  /agents/{id}/health/samples/:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      security: [{agent: []}]
+      description: Authenticated health receipt. Six samples per minute. Exact fields, UTC only.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - {$ref: '#/components/schemas/HostMetrics'}
+                - type: object
+                  required: [router]
+                  properties:
+                    router:
+                      type: object
+                      nullable: true
+                      required: [interface, observed, devices]
+                      properties:
+                        interface: {type: string}
+                        observed: {type: string, format: date-time}
+                        devices: {type: array, maxItems: 64, items: {type: string, maxLength: 40}}
+      responses:
+        '200': {description: Existing receipt, content: {application/json: {schema: {$ref: '#/components/schemas/SampleReceipt'}}}}
+        '202': {description: Recorded sample, content: {application/json: {schema: {$ref: '#/components/schemas/SampleReceipt'}}}}
+        '400': {description: Invalid sample}
+        '403': {description: Agent mismatch}
+        '409': {description: Conflicting sample ID}
+  /agents/{id}/health/:
+    parameters: [{$ref: '#/components/parameters/Id'}, {$ref: '#/components/parameters/Page'}]
+    get:
+      description: Tenant-scoped health history. Only admins see gateway IPs, endpoint labels and router device aliases.
+      responses:
+        '200': {description: Latest samples first, content: {application/json: {schema: {$ref: '#/components/schemas/HealthPage'}}}}
+        '404': {description: Agent unavailable}
+  /agents/{id}/heartbeat/:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      security: [{agent: []}]
+      responses:
+        '200': {description: Server timestamp last_seen and agent_id}
+        '401': {description: Unknown or revoked credential}
+        '403': {description: Credential for another agent}
+  /events/batch/:
+    post:
+      security: [{agent: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [agent_id, events]
+              properties:
+                agent_id: {type: string, format: uuid}
+                events:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items: {$ref: '#/components/schemas/InputEvent'}
+      responses:
+        '202':
+          description: Durable receipt pending indexing
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accepted, duplicates]
+                properties:
+                  accepted: {type: integer}
+                  duplicates: {type: integer}
+        '400': {description: Malformed batch}
+        '401': {description: Agent key required}
+        '403': {description: Wrong identity}
+        '409': {description: Conflicting payload for an existing ID}
+        '413': {description: Exceeds 262144 bytes}
+  /events/:
+    get:
+      parameters:
+        - {name: page, in: query, schema: {type: integer, minimum: 1, maximum: 400}}
+        - {name: q, in: query, schema: {type: string, maxLength: 128}}
+        - {name: since, in: query, schema: {type: string, format: date-time}}
+        - {name: until, in: query, schema: {type: string, format: date-time}}
+        - {name: agent_id, in: query, schema: {type: string, format: uuid}}
+        - {name: source, in: query, schema: {type: string, enum: [fixture, linux.auth, linux.network, linux.system, linux.app]}}
+        - {name: severity, in: query, schema: {type: string, enum: [info, warning, error, critical]}}
+      responses:
+        '200':
+          description: Authorized results in descending observation order, 25 per page
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  count: {type: integer}
+                  queue:
+                    type: object
+                    properties:
+                      pending: {type: integer}
+                      failed: {type: integer}
+                  results:
+                    type: array
+                    items:
+                      allOf:
+                        - {$ref: '#/components/schemas/EventFields'}
+                        - type: object
+                          properties:
+                            workspace_id: {type: integer}
+                            agent_id: {type: string, format: uuid}
+                            ingested_at_utc: {type: string, format: date-time}
+        '404': {description: Agent hidden or absent}
+        '503': {description: Search unavailable or incomplete}
+  /scoring-jobs/:
+    get:
+      description: Workspace members. Latest jobs first, 25 per page. Counts ignore the state filter.
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {name: state, in: query, schema: {$ref: '#/components/schemas/JobState'}}
+      responses:
+        '200':
+          description: Incomplete work has null scores. An error may describe a retry in progress.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [count, counts, results]
+                properties:
+                  count: {type: integer}
+                  counts:
+                    type: object
+                    required: [pending, running, failed, complete]
+                    additionalProperties: {type: integer}
+                  results: {type: array, items: {$ref: '#/components/schemas/ScoreJob'}}
+  /alerts/:
+    get:
+      parameters: [{$ref: '#/components/parameters/Page'}]
+      responses:
+        '200':
+          description: Alerts visible to this member, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [count, results]
+                properties:
+                  count: {type: integer}
+                  results: {type: array, items: {$ref: '#/components/schemas/Alert'}}
+  /alerts/{id}/:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      responses:
+        '200':
+          description: Redacted event receipts in the order used for scoring
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/Alert'}
+                  - type: object
+                    required: [evidence]
+                    properties:
+                      evidence:
+                        type: array
+                        minItems: 2
+                        maxItems: 8
+                        items:
+                          allOf:
+                            - {$ref: '#/components/schemas/EventFields'}
+                            - type: object
+                              required: [agent_id, workspace_id, ingested_at_utc]
+                              properties:
+                                agent_id: {type: string, format: uuid}
+                                workspace_id: {type: integer}
+                                ingested_at_utc: {type: string, format: date-time}
+        '404': {description: Hidden or absent alert}
+        '503': {description: Incomplete scoring evidence}
+  /incidents/:
+    get:
+      parameters: [{$ref: '#/components/parameters/Page'}]
+      responses:
+        '200':
+          description: Incidents visible to this member, most recently updated first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [count, results]
+                properties:
+                  count: {type: integer}
+                  results: {type: array, items: {$ref: '#/components/schemas/Incident'}}
+  /incidents/{id}/:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      parameters: [{$ref: '#/components/parameters/Page'}]
+      responses:
+        '200':
+          description: Incident and newest timeline entries first. Follow alert_id to evidence.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: '#/components/schemas/Incident'}
+                  - type: object
+                    required: [timeline]
+                    properties:
+                      timeline:
+                        type: object
+                        required: [count, results]
+                        properties:
+                          count: {type: integer}
+                          results: {type: array, items: {$ref: '#/components/schemas/Activity'}}
+        '404': {description: Hidden or absent incident}
+  /incidents/{id}/actions/:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      description: Any member can claim an open incident or provide feedback. Only its owner or an admin can release or resolve an investigation or reopen a resolved incident.
+      security: [{session: [], csrf: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [action, request_id]
+                  properties:
+                    action: {type: string, enum: [claim, release, resolve, reopen]}
+                    request_id: {type: string, format: uuid}
+                - type: object
+                  additionalProperties: false
+                  required: [action, request_id, decision]
+                  properties:
+                    action: {type: string, enum: [feedback]}
+                    request_id: {type: string, format: uuid}
+                    decision: {type: string, enum: [confirmed, false_positive, uncertain]}
+                    note: {type: string, maxLength: 500}
+      responses:
+        '200':
+          description: Saved entry. An identical normalized retry by the same user returns the original entry.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Activity'}
+        '400': {description: Invalid action or feedback}
+        '403': {description: CSRF failure or another analyst owns the incident}
+        '404': {description: Hidden or absent incident}
+        '409': {description: Conflicting request ID or invalid transition}
+  /incidents/{id}/investigations/:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      description: Workspace members only. Latest first. A withdrawn source hides the finding and section on subsequent reads.
+      parameters: [{$ref: '#/components/parameters/Page'}]
+      responses:
+        '200':
+          description: Saved questions and results, including abstentions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [count, results]
+                properties:
+                  count: {type: integer}
+                  results: {type: array, items: {$ref: '#/components/schemas/Investigation'}}
+        '404': {description: Hidden or absent incident}
+    post:
+      description: Investigate one authorized alert window. Omitting alert_id chooses the latest. Reuse the same request_id on transport retry. Check status before presenting any finding.
+      security: [{session: [], csrf: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [request_id, question]
+              additionalProperties: false
+              properties:
+                question: {type: string, minLength: 5, maxLength: 240}
+                request_id: {type: string, format: uuid}
+                alert_id: {type: string, format: uuid}
+      responses:
+        '201':
+          description: New investigation, including evidence-only results
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Investigation'}
+        '200':
+          description: Identical retry by the same user in this incident
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Investigation'}
+        '400': {description: Invalid or sensitive input}
+        '403': {description: Invalid CSRF token}
+        '404': {description: Hidden or absent alert or incident}
+        '409': {description: Conflicting retry or knowledge snapshot changed}
+        '429': {description: More than 12 investigation requests per user per minute}
+  /network/observations/:
+    post:
+      security: [{agent: []}]
+      description: One authenticated observation. Agent and observation UUIDs form the delivery key. Only the named fields are accepted. See docs/network.md for measurement bounds.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NetworkReport'}
+      responses:
+        '202': {description: Accepted into the outbox, content: {application/json: {schema: {$ref: '#/components/schemas/NetworkReceipt'}}}}
+        '200': {description: Identical replay, content: {application/json: {schema: {$ref: '#/components/schemas/NetworkReceipt'}}}}
+        '400': {description: Invalid measurement}
+        '401': {description: Missing or invalid agent key}
+        '403': {description: Agent mismatch}
+        '409': {description: ID conflict or out of order observation}
+        '413': {description: Over 262144 bytes}
+        '429': {description: Throttled}
+  /network/interfaces/:
+    get:
+      description: Workspace interfaces with original, selected and current snapshots. Only admins see unmasked values.
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {name: agent_id, in: query, schema: {type: string, format: uuid}}
+        - {name: interface_id, in: query, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Newest interfaces first, content: {application/json: {schema: {$ref: '#/components/schemas/InterfacePage'}}}}
+  /network/interfaces/{id}/history/:
+    get:
+      description: Workspace observations, changes, baseline selections, captures and route runs. Analysts see masked addresses.
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+        - {$ref: '#/components/parameters/Page'}
+        - {name: event_id, in: query, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Newest snapshots first, content: {application/json: {schema: {$ref: '#/components/schemas/HistoryPage'}}}}
+        '404': {description: Interface unavailable}
+  /network/interfaces/{id}/baseline/:
+    post:
+      security: [{session: [], csrf: []}]
+      description: Admin selects a reviewed current snapshot. Retry an identical selection with its request UUID.
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [request_id, snapshot_id]
+              properties:
+                request_id: {type: string, format: uuid}
+                snapshot_id: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Recorded selection
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [snapshot_id]
+                properties:
+                  snapshot_id: {type: string, format: uuid}
+        '400': {description: Invalid input}
+        '403': {description: Admin role and CSRF required}
+        '404': {description: Interface unavailable}
+        '409': {description: Stale or conflicting selection}
+  /network/captures/{id}/flows/:
+    get:
+      description: Scoped capture summaries. Analyst endpoints and ports are masked. Trend covers all protocols and pages of this capture.
+      parameters:
+        - {$ref: '#/components/parameters/Id'}
+        - {$ref: '#/components/parameters/Page'}
+        - {name: protocol, in: query, schema: {$ref: '#/components/schemas/FlowProtocol'}}
+      responses:
+        '200': {description: Chronological metadata, content: {application/json: {schema: {$ref: '#/components/schemas/FlowPage'}}}}
+        '404': {description: Capture unavailable}
+        '503': {description: Index pending or failed, or search incomplete}
+  /workspaces/{workspace}/advisories/:
+    get:
+      description: Public catalog with counts from the latest reviewed inventory for each agent in the selected workspace. Members only.
+      parameters:
+        - {$ref: '#/components/parameters/Workspace'}
+        - {$ref: '#/components/parameters/Page'}
+        - {name: q, in: query, schema: {type: string, maxLength: 100}}
+        - {name: kev, in: query, schema: {type: boolean, default: false}}
+        - {name: status, in: query, schema: {$ref: '#/components/schemas/VendorStatus'}}
+        - {name: severity, in: query, schema: {$ref: '#/components/schemas/AdvisorySeverity'}}
+      responses:
+        '200': {description: Advisory page including feed health, content: {application/json: {schema: {$ref: '#/components/schemas/AdvisoryPage'}}}}
+        '400': {description: Invalid filter}
+        '401': {description: Session required}
+        '404': {description: Workspace unavailable}
+  /workspaces/{workspace}/advisories/{cve}/packages/:
+    get:
+      description: Vendor assessments from current review snapshots. Agent name, UUID and installed version are admin-only.
+      parameters:
+        - {$ref: '#/components/parameters/Workspace'}
+        - {$ref: '#/components/parameters/Page'}
+        - {name: cve, in: path, required: true, schema: {$ref: '#/components/schemas/CveId'}}
+      responses:
+        '200': {description: Scoped package assessments, content: {application/json: {schema: {$ref: '#/components/schemas/ReviewPage'}}}}
+        '400': {description: Invalid CVE or page}
+        '401': {description: Session required}
+        '404': {description: Workspace or advisory unavailable}
+  /workspaces/{workspace}/training-readiness/:
+    get:
+      description: Latest 2000 incident eligibility counts for members. No raw logs or training examples are returned.
+      parameters:
+        - {$ref: '#/components/parameters/Workspace'}
+      responses:
+        '200': {description: Triage preparation manifest, content: {application/json: {schema: {$ref: '#/components/schemas/TriageManifest'}}}}
+        '401': {description: Session required}
+        '404': {description: Workspace unavailable}
+  /network/agents/{id}/changes/:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      description: Workspace history. Analysts receive null settings and redacted operator fields.
+      parameters: [{$ref: '#/components/parameters/Page'}]
+      responses:
+        '200':
+          description: Latest requests first
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LabPage'}
+        '404': {description: Unknown or inaccessible agent}
+    post:
+      security: [{session: [], csrf: []}]
+      description: Admin proposal for a single predefined isolated profile. Expires after 15 minutes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LabProposal'}
+      responses:
+        '201': {$ref: '#/components/responses/LabRecord'}
+        '200': {$ref: '#/components/responses/LabRecord'}
+        '400': {description: Invalid settings or missing acknowledgement}
+        '403': {description: Administrator required}
+        '404': {description: Unknown or inaccessible agent}
+        '409': {description: Conflicting request, locked interface or revoked agent}
+  /network/changes/{id}/cancel/:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      security: [{session: [], csrf: []}]
+      description: Stop new cycles. In-flight work must still report restoration.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: false}
+      responses:
+        '200': {$ref: '#/components/responses/LabRecord'}
+        '403': {description: Administrator required}
+        '404': {description: Unknown or inaccessible request}
+        '409': {description: Already closed or frozen}
+  /network/changes/{id}/local/:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      security: [{agent: []}]
+      description: Local operator decisions and idempotent cycle receipts for the bound agent.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LabDecision'}
+      responses:
+        '200':
+          description: Fixed plan with current request state
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LabPlan'}
+        '400': {description: Invalid action or measurements}
+        '401': {description: Invalid agent credential}
+        '403': {description: Local approval required}
+        '404': {description: Unknown request or cycle for this agent}
+        '409': {description: State, interval, access or receipt conflict}
+  /workspaces/{workspace}/learning/{family}/:
+    parameters:
+      - {$ref: '#/components/parameters/Workspace'}
+      - {$ref: '#/components/parameters/LearningFamily'}
+    get:
+      description: Member history for a single family. Newest runs and releases first. Includes up to 25 recent checks against the pinned version.
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {name: history_page, in: query, schema: {type: integer, minimum: 1, maximum: 10000, default: 1}}
+      responses:
+        '200': {description: Scoped model registry and queue, content: {application/json: {schema: {$ref: '#/components/schemas/TrainingPage'}}}}
+        '400': {description: Invalid page}
+        '404': {description: Workspace or family unavailable}
+  /workspaces/{workspace}/learning/{family}/actions/:
+    parameters:
+      - {$ref: '#/components/parameters/Workspace'}
+      - {$ref: '#/components/parameters/LearningFamily'}
+    post:
+      security: [{session: [], csrf: []}]
+      description: Workspace administrator only. Zero hours means manual. Approval names the candidate. Rollback names the current version. Both require the current generation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LearningAction'}
+      responses:
+        '200': {description: Atomic version switch, content: {application/json: {schema: {$ref: '#/components/schemas/ModelDeployment'}}}}
+        '202':
+          description: Queued, retry or cancellation receipt
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, status]
+                properties:
+                  id: {type: string, format: uuid}
+                  status: {type: string, enum: [queued, running, cancelled]}
+        '204': {description: Configuration or normal-window review recorded}
+        '400': {description: Invalid action or missing acknowledgement}
+        '403': {description: Administrator or CSRF token required}
+        '404': {description: Inaccessible or unknown object}
+        '409': {description: Gate, authorization evidence, generation, job or inference conflict}
+  /workspaces/{workspace}/learning/{family}/score/:
+    parameters:
+      - {$ref: '#/components/parameters/Workspace'}
+      - {$ref: '#/components/parameters/LearningFamily'}
+    post:
+      security: [{session: [], csrf: []}]
+      description: Member scoring with the current pin. Empty object runs the fixed synthetic check. Only local models can score an incident within the workspace.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties: {incident: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Pinned incident triage result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, features, score, threshold, probe]
+                properties:
+                  version: {$ref: '#/components/schemas/LearningPin'}
+                  features: {type: string, enum: [incident-window-v1]}
+                  score: {type: number, minimum: 0}
+                  threshold: {type: number, minimum: 0}
+                  probe: {type: boolean}
+        '400': {description: Invalid sample}
+        '404': {description: Workspace, configured family or incident unavailable}
+        '409': {description: Missing approval or incompatible evidence}
+        '503': {description: Pinned model unavailable}
+  /workspaces/{workspace}/overview/:
+    get:
+      description: Member summary. UTC calendar buckets including the current partial hour or day. Incident, agent, scoring and champion counts are current totals.
+      parameters:
+        - {$ref: '#/components/parameters/Workspace'}
+        - {name: period, in: query, schema: {type: string, enum: [day, week], default: day}}
+      responses:
+        '200': {description: Workspace report, content: {application/json: {schema: {$ref: '#/components/schemas/Overview'}}}}
+        '400': {description: Invalid query}
+        '401': {description: Session required}
+        '404': {description: Workspace unavailable}
+  /workspaces/{workspace}/audit/:
+    get:
+      description: Administrator-only workspace activity. Omits target identifiers and payloads.
+      parameters:
+        - {$ref: '#/components/parameters/Workspace'}
+        - {$ref: '#/components/parameters/Page'}
+      responses:
+        '200': {description: Workspace report, content: {application/json: {schema: {$ref: '#/components/schemas/AuditPage'}}}}
+        '400': {description: Invalid query}
+        '401': {description: Session required}
+        '404': {description: Workspace unavailable}
+components:
+  parameters:
+    LearningFamily: {name: family, in: path, required: true, schema: {$ref: '#/components/schemas/TrainingFamily'}}
+    Workspace: {name: workspace, in: path, required: true, schema: {type: integer, minimum: 1}}
+    Page: {name: page, in: query, description: 25 rows per page, schema: {type: integer, minimum: 1, maximum: 10000, default: 1}}
+    Id: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+  securitySchemes:
+    session: {type: apiKey, in: cookie, name: sessionid}
+    csrf: {type: apiKey, in: header, name: X-CSRFToken}
+    agent: {type: http, scheme: bearer}
+  responses:
+    LabRecord:
+      description: Proposal or cancellation receipt including cycle history
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/LabRecord'}
+    Profile:
+      description: Current session
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [user]
+            properties:
+              user:
+                type: object
+                required: [id, email, name, memberships]
+                properties:
+                  id: {type: integer}
+                  email: {type: string}
+                  name: {type: string}
+                  memberships:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        workspace_id: {type: integer}
+                        name: {type: string}
+                        role: {type: string, enum: [analyst, admin]}
+    Issued:
+      description: Admin only. Store this credential now, it cannot be retrieved later.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              agent: {$ref: '#/components/schemas/Agent'}
+              token: {type: string}
+  schemas:
+    Overview:
+      type: object
+      required: [workspace, period, as_of, includes_fixtures, series, agents, incidents, scoring, champions, recent]
+      properties:
+        workspace: {type: integer}
+        period: {type: string, enum: [day, week]}
+        as_of: {type: string, format: date-time}
+        includes_fixtures: {type: boolean}
+        champions: {type: integer, minimum: 0}
+        series:
+          type: array
+          description: 24 hourly or 7 daily receipt and alert creation buckets. Fixtures are a subset of events.
+          minItems: 7
+          maxItems: 24
+          items:
+            type: object
+            required: [at, events, fixtures, alerts]
+            properties:
+              at: {type: string, format: date-time}
+              events: {type: integer, minimum: 0}
+              fixtures: {type: integer, minimum: 0}
+              alerts: {type: integer, minimum: 0}
+        recent:
+          type: array
+          maxItems: 5
+          items:
+            type: object
+            required: [id, incident, created, severity, agent, source, detector]
+            properties:
+              id: {type: string, format: uuid}
+              incident: {type: string, format: uuid}
+              created: {type: string, format: date-time}
+              severity: {type: string, enum: [medium, high]}
+              agent: {type: string}
+              source: {type: string, enum: [fixture, linux.auth, linux.network]}
+              detector: {type: string, enum: [auth_failures, transformer, identity_change]}
+        agents:
+          type: object
+          required: [enrolled, recent, never]
+          properties:
+            enrolled: {type: integer, minimum: 0}
+            recent: {type: integer, minimum: 0}
+            never: {type: integer, minimum: 0}
+        incidents:
+          type: object
+          required: [total, high, fixtures]
+          properties:
+            total: {type: integer, minimum: 0}
+            high: {type: integer, minimum: 0}
+            fixtures: {type: integer, minimum: 0}
+        scoring:
+          type: object
+          required: [complete, pending, failed, fixtures]
+          properties:
+            complete: {type: integer, minimum: 0}
+            pending: {type: integer, minimum: 0}
+            failed: {type: integer, minimum: 0}
+            fixtures: {type: integer, minimum: 0}
+    AuditPage:
+      type: object
+      required: [workspace, count, results]
+      properties:
+        workspace: {type: integer}
+        count: {type: integer, minimum: 0}
+        results:
+          type: array
+          maxItems: 25
+          items:
+            type: object
+            required: [id, at, actor, action]
+            properties:
+              id: {type: integer}
+              at: {type: string, format: date-time}
+              actor: {type: string, nullable: true}
+              action: {type: string}
+    Credentials:
+      type: object
+      required: [email, password]
+      properties:
+        email: {type: string, format: email}
+        password: {type: string, format: password, maxLength: 256}
+    Agent:
+      type: object
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        workspace_id: {type: integer}
+        kind: {$ref: '#/components/schemas/HostKind'}
+        endpoint: {type: string, maxLength: 253, nullable: true}
+        registered_at: {type: string, format: date-time}
+        last_seen: {type: string, format: date-time, nullable: true}
+        active: {type: boolean, description: Credential issued, independent of liveness}
+    InputEvent:
+      description: Only the listed fields are allowed. All timestamps must explicitly use UTC.
+      allOf:
+        - {$ref: '#/components/schemas/EventFields'}
+        - type: object
+          properties:
+            source: {type: string, enum: [fixture, linux.auth, linux.system, linux.app]}
+            attributes:
+              type: object
+              additionalProperties: false
+              properties:
+                host: {type: string, maxLength: 128}
+                service: {type: string, maxLength: 128}
+                time_basis: {type: string, maxLength: 128}
+    EventFields:
+      type: object
+      required: [event_id, schema_version, observed_at_utc, event_type, message, source, severity, parser_version, attributes]
+      properties:
+        event_id: {type: string, format: uuid}
+        schema_version: {type: string, enum: ['1']}
+        observed_at_utc: {type: string, format: date-time}
+        event_type: {type: string, pattern: '^[a-zA-Z0-9_.-]{1,64}$'}
+        parser_version: {type: string, pattern: '^[a-zA-Z0-9_.-]{1,64}$'}
+        message: {type: string, maxLength: 2048}
+        source: {type: string, enum: [fixture, linux.auth, linux.network, linux.system, linux.app]}
+        severity: {type: string, enum: [info, warning, error, critical]}
+        attributes:
+          type: object
+          additionalProperties: false
+          properties:
+            host: {type: string, maxLength: 128}
+            service: {type: string, maxLength: 128}
+            time_basis: {type: string, maxLength: 128}
+            interface_id: {type: string, format: uuid}
+            changed: {type: string}
+            status: {type: string}
+    JobState:
+      type: string
+      enum: [pending, running, complete, failed]
+    Origin:
+      type: object
+      required: [agent_id, agent_name, workspace_id, source, detector]
+      properties:
+        agent_id: {type: string, format: uuid}
+        agent_name: {type: string}
+        workspace_id: {type: integer}
+        source: {type: string, enum: [fixture, linux.auth, linux.network]}
+        detector: {type: string, enum: [transformer, auth_failures, identity_change]}
+    ScoreJob:
+      allOf:
+        - {$ref: '#/components/schemas/Origin'}
+        - type: object
+          required: [id, observed, created, state, attempts, error, version, feature_version, score, threshold, score_type, unknown_tokens, scored_at, rationale, event_ids]
+          properties:
+            id: {type: string, format: uuid}
+            observed: {type: string, format: date-time}
+            created: {type: string, format: date-time}
+            state: {$ref: '#/components/schemas/JobState'}
+            attempts: {type: integer}
+            error: {type: string}
+            version: {type: string}
+            feature_version: {type: string}
+            score: {type: number, nullable: true}
+            threshold: {type: number, nullable: true}
+            score_type: {type: string}
+            unknown_tokens: {type: integer, nullable: true}
+            scored_at: {type: string, format: date-time, nullable: true}
+            rationale: {type: string}
+            event_ids: {type: array, minItems: 2, maxItems: 8, items: {type: string, format: uuid}}
+    Alert:
+      type: object
+      required: [id, incident_id, created, severity, job]
+      properties:
+        id: {type: string, format: uuid}
+        incident_id: {type: string, format: uuid}
+        created: {type: string, format: date-time}
+        severity: {type: string, enum: [medium, high]}
+        job: {$ref: '#/components/schemas/ScoreJob'}
+    Person:
+      type: object
+      nullable: true
+      required: [id, name]
+      properties:
+        id: {type: integer}
+        name: {type: string}
+    Incident:
+      allOf:
+        - {$ref: '#/components/schemas/Origin'}
+        - type: object
+          required: [id, bucket, created, updated, owner, severity, status, alert_count]
+          properties:
+            id: {type: string, format: uuid}
+            bucket: {type: string, format: date-time, description: Start of the half-hour UTC interval}
+            created: {type: string, format: date-time}
+            updated: {type: string, format: date-time}
+            severity: {type: string, enum: [medium, high]}
+            owner: {$ref: '#/components/schemas/Person'}
+            status: {type: string, enum: [open, investigating, resolved]}
+            alert_count: {type: integer}
+    Activity:
+      type: object
+      required: [id, at, actor, action, alert_id, decision, note]
+      properties:
+        id: {type: integer}
+        at: {type: string, format: date-time}
+        actor: {$ref: '#/components/schemas/Person'}
+        action: {type: string, enum: [created, correlated, reopened, claim, release, resolve, reopen, feedback]}
+        alert_id: {type: string, format: uuid, nullable: true}
+        decision: {type: string, enum: ['', confirmed, false_positive, uncertain]}
+        note: {type: string, maxLength: 500}
+    Investigation:
+      type: object
+      required: [id, incident_id, alert_id, question, created, event_ids, source, detector, score, threshold, version, status, reason, encoder, retrieval, model, document, finding]
+      properties:
+        id: {type: string, format: uuid}
+        incident_id: {type: string, format: uuid}
+        alert_id: {type: string, format: uuid}
+        question: {type: string}
+        created: {type: string, format: date-time}
+        event_ids: {type: array, minItems: 2, maxItems: 8, uniqueItems: true, items: {type: string, format: uuid}}
+        source: {type: string, enum: [fixture, linux.auth, linux.network]}
+        detector: {type: string, enum: [auth_failures, transformer, identity_change]}
+        score: {type: number}
+        threshold: {type: number}
+        version: {type: string, description: Detection version}
+        status: {type: string, enum: [grounded, abstained, evidence_only]}
+        reason: {type: string, enum: ['', unsupported_question, insufficient, unsafe, generator_unavailable, analyst_unavailable, invalid_generation, missing_evidence, search_unavailable, knowledge_revoked, no_knowledge]}
+        model: {type: string, description: Local name and digest for verified findings only}
+        encoder: {type: string}
+        retrieval: {type: string}
+        document:
+          type: object
+          nullable: true
+          required: [digest, source, version, section, text, date, title, topic, hypotheses, checks]
+          properties:
+            hypotheses: {type: array, items: {type: string}}
+            checks: {type: array, items: {type: string}}
+            topic: {type: string, enum: [auth_failures, transformer]}
+            digest: {type: string, pattern: '^[a-f0-9]{64}$'}
+            source: {type: string}
+            version: {type: string}
+            section: {type: integer}
+            text: {type: string}
+            date: {type: string, format: date}
+            title: {type: string}
+            url: {type: string, format: uri}
+        finding:
+          description: Present only for grounded results. E1 resolves to the alert and ordered event_ids. K1 resolves to the included document section.
+          type: object
+          nullable: true
+          required: [summary, hypothesis, uncertainty, next_step, evidence, reference]
+          properties:
+            summary: {type: string}
+            hypothesis: {type: string}
+            uncertainty: {type: string}
+            next_step: {type: string}
+            evidence: {type: string, enum: [E1]}
+            reference: {type: string, enum: [K1]}
+    NetworkReport:
+      type: object
+      additionalProperties: false
+      required: [agent_id, observation_id, source, observed, name, identity, capture, route]
+      properties:
+        agent_id: {type: string, format: uuid}
+        observation_id: {type: string, format: uuid}
+        source: {type: string, enum: [fixture, linux.network]}
+        observed: {type: string, format: date-time}
+        name: {type: string, pattern: '^[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}$'}
+        identity: {$ref: '#/components/schemas/InterfaceReport'}
+        capture: {$ref: '#/components/schemas/CaptureReport'}
+        route: {$ref: '#/components/schemas/RouteReport'}
+    NetworkReceipt:
+      type: object
+      additionalProperties: false
+      required: [observation_id, duplicate]
+      properties:
+        observation_id: {type: string, format: uuid}
+        duplicate: {type: boolean}
+    InterfaceReport:
+      type: object
+      additionalProperties: false
+      required: [state, mac, permanent_mac, gateways, addresses, ipv4, ipv6]
+      properties:
+        state: {type: string, enum: [up, down, unknown, dormant, lowerlayerdown, testing, notpresent]}
+        ipv4_mode: {type: string, enum: [static, dhcp, disabled, unknown]}
+        mac: {type: string, nullable: true}
+        permanent_mac: {type: string, nullable: true}
+        gateways: {type: array, maxItems: 32, items: {type: string}}
+        addresses: {type: array, maxItems: 32, items: {type: string}}
+        ipv4: {$ref: '#/components/schemas/EgressCheck'}
+        ipv6: {$ref: '#/components/schemas/EgressCheck'}
+    EgressCheck:
+      type: object
+      additionalProperties: false
+      required: [status, address, checked]
+      properties:
+        status: {type: string, enum: [disabled, error, observed]}
+        address: {type: string, nullable: true}
+        checked: {type: string, format: date-time, nullable: true}
+    FlowProtocol:
+      type: string
+      enum: [tcp, udp, icmp, icmpv6, other]
+    FlowMetadata:
+      type: object
+      additionalProperties: false
+      required: [at, protocol, bytes, direction, src, dst, src_port, dst_port, length, packets, duration_ms]
+      properties:
+        at: {type: string, format: date-time}
+        protocol: {$ref: '#/components/schemas/FlowProtocol'}
+        bytes: {type: integer, minimum: 1}
+        direction: {type: string, enum: [in, out]}
+        src: {type: string}
+        dst: {type: string}
+        src_port: {type: integer, minimum: 0, maximum: 65535, nullable: true}
+        dst_port: {type: integer, minimum: 0, maximum: 65535, nullable: true}
+        length: {type: integer, minimum: 1, maximum: 65535}
+        packets: {type: integer, minimum: 1, maximum: 10000000}
+        duration_ms: {type: integer, minimum: 0, maximum: 60000}
+    CaptureReport:
+      type: object
+      additionalProperties: false
+      required: [started, ended, status, dropped, flows]
+      properties:
+        started: {type: string, format: date-time}
+        ended: {type: string, format: date-time}
+        status: {type: string, enum: [complete, incomplete]}
+        dropped: {type: integer, minimum: 0, maximum: 4294967295}
+        flows: {type: array, maxItems: 64, items: {$ref: '#/components/schemas/FlowMetadata'}}
+      nullable: true
+    RouteReport:
+      type: object
+      additionalProperties: false
+      required: [at, destination, status, hops]
+      properties:
+        at: {type: string, format: date-time}
+        destination: {type: string}
+        status: {type: string, enum: [reached, incomplete, unavailable]}
+        hops: {type: array, maxItems: 8, items: {$ref: '#/components/schemas/ObservedHop'}}
+      nullable: true
+    ObservedHop:
+      type: object
+      additionalProperties: false
+      required: [ttl, address, rtt_ms]
+      properties:
+        ttl: {type: integer, minimum: 1, maximum: 8}
+        address: {type: string, nullable: true}
+        rtt_ms: {type: number, minimum: 0, maximum: 1000, nullable: true}
+    InterfacePage:
+      type: object
+      additionalProperties: false
+      required: [count, results]
+      properties:
+        count: {type: integer, minimum: 0}
+        results: {type: array, maxItems: 25, items: {$ref: '#/components/schemas/NetworkInterface'}}
+    NetworkInterface:
+      type: object
+      additionalProperties: false
+      required: [id, agent_id, agent_name, workspace_id, name, source, can_manage, original, baseline, current]
+      properties:
+        id: {type: string, format: uuid}
+        agent_id: {type: string, format: uuid}
+        agent_name: {type: string}
+        workspace_id: {type: integer, minimum: 1}
+        name: {type: string}
+        source: {type: string, enum: [fixture, linux.network]}
+        can_manage: {type: boolean}
+        original: {$ref: '#/components/schemas/IdentityReading'}
+        baseline: {$ref: '#/components/schemas/IdentityReading'}
+        current: {$ref: '#/components/schemas/IdentityReading'}
+    IdentityReading:
+      type: object
+      additionalProperties: false
+      required: [id, observed, state, ipv4_mode, mac, permanent_mac, gateways, addresses, public, first, last]
+      properties:
+        id: {type: string, format: uuid}
+        observed: {type: string, format: date-time}
+        state: {type: string, enum: [up, down, unknown, dormant, lowerlayerdown, testing, notpresent]}
+        ipv4_mode: {type: string, enum: [static, dhcp, disabled, unknown]}
+        mac: {type: string, nullable: true}
+        permanent_mac: {type: string, nullable: true}
+        gateways: {type: array, maxItems: 32, items: {type: string}}
+        addresses: {type: array, maxItems: 32, items: {type: object, additionalProperties: false, required: [family, value], properties: {family: {type: string, enum: [IPv4, IPv6]}, value: {type: string}}}}
+        public: {type: object, additionalProperties: false, required: [ipv4, ipv6], properties: {ipv4: {$ref: '#/components/schemas/EgressCheck'}, ipv6: {$ref: '#/components/schemas/EgressCheck'}}}
+        first: {type: object, properties: {ipv4: {$ref: '#/components/schemas/EgressCheck'}, ipv6: {$ref: '#/components/schemas/EgressCheck'}}, additionalProperties: false}
+        last: {type: object, properties: {ipv4: {$ref: '#/components/schemas/EgressCheck'}, ipv6: {$ref: '#/components/schemas/EgressCheck'}}, additionalProperties: false}
+    HistoryPage:
+      type: object
+      additionalProperties: false
+      required: [count, results]
+      properties:
+        count: {type: integer, minimum: 0}
+        results: {type: array, maxItems: 25, items: {$ref: '#/components/schemas/NetworkObservation'}}
+    NetworkObservation:
+      type: object
+      additionalProperties: false
+      required: [event_id, delivery, snapshot, change, selection, capture, route]
+      properties:
+        event_id: {type: string, format: uuid}
+        delivery: {type: string, enum: [pending, indexed, failed]}
+        snapshot: {$ref: '#/components/schemas/IdentityReading'}
+        change: {$ref: '#/components/schemas/IdentityChange'}
+        selection: {$ref: '#/components/schemas/BaselineSelection'}
+        capture: {$ref: '#/components/schemas/CaptureSummary'}
+        route: {$ref: '#/components/schemas/RouteSummary'}
+    IdentityChange:
+      type: object
+      additionalProperties: false
+      required: [previous, fields, status, cause, actor, job, restoration]
+      properties:
+        previous: {$ref: '#/components/schemas/IdentityReading'}
+        fields: {type: array, maxItems: 7, items: {type: string}}
+        status: {type: string, enum: [unexplained, incomplete]}
+        cause: {type: string}
+        actor: {type: integer, minimum: 0, nullable: true}
+        job: {type: string, format: uuid, nullable: true}
+        restoration: {type: string, nullable: true}
+      nullable: true
+    BaselineSelection:
+      type: object
+      additionalProperties: false
+      required: [previous, actor, at]
+      properties:
+        previous: {type: string, format: uuid}
+        actor: {type: integer, minimum: 0, nullable: true}
+        at: {type: string, format: date-time}
+      nullable: true
+    CaptureSummary:
+      type: object
+      additionalProperties: false
+      required: [id, started, ended, status, dropped]
+      properties:
+        id: {type: string, format: uuid}
+        started: {type: string, format: date-time}
+        ended: {type: string, format: date-time}
+        status: {type: string, enum: [complete, incomplete]}
+        dropped: {type: integer, minimum: 0, maximum: 4294967295}
+      nullable: true
+    RouteSummary:
+      type: object
+      additionalProperties: false
+      required: [id, at, destination, status, hops]
+      properties:
+        id: {type: string, format: uuid}
+        at: {type: string, format: date-time}
+        destination: {type: string}
+        status: {type: string, enum: [reached, incomplete, unavailable]}
+        hops: {type: array, maxItems: 8, items: {$ref: '#/components/schemas/ObservedHop'}}
+      nullable: true
+    FlowPage:
+      type: object
+      additionalProperties: false
+      required: [count, results, trend]
+      properties:
+        count: {type: integer, minimum: 0}
+        results: {type: array, maxItems: 25, items: {$ref: '#/components/schemas/FlowMetadata'}}
+        trend: {type: array, maxItems: 64, items: {type: object, additionalProperties: false, required: [at, protocol, bytes], properties: {at: {type: string, format: date-time}, protocol: {$ref: '#/components/schemas/FlowProtocol'}, bytes: {type: integer, minimum: 1}}}}
+    CveId: {type: string, pattern: '^CVE-[0-9]{4}-[0-9]{4,19}$'}
+    VendorStatus: {type: string, enum: [affected, fixed, not_affected, under_investigation]}
+    AdvisorySeverity: {type: string, enum: [critical, high, medium, low, none, unknown]}
+    FeedName: {type: string, enum: [kev, cve, osv]}
+    FeedState:
+      type: object
+      required: [source, checked, published, succeeded, stale, error]
+      properties:
+        source: {$ref: '#/components/schemas/FeedName'}
+        checked: {type: string, format: date-time, nullable: true}
+        succeeded: {type: string, format: date-time, nullable: true}
+        published: {type: string, format: date-time, nullable: true}
+        stale: {type: boolean}
+        error: {type: string}
+    AdvisoryCitation:
+      type: object
+      required: [source, url, updated, summary, action]
+      properties:
+        source: {$ref: '#/components/schemas/FeedName'}
+        url: {type: string, format: uri}
+        updated: {type: string, format: date-time}
+        summary: {type: string}
+        action: {type: string}
+    Advisory:
+      type: object
+      required: [cve, score, scale, severity, withdrawn, kev, sources, statuses]
+      properties:
+        cve: {$ref: '#/components/schemas/CveId'}
+        score: {type: number, minimum: 0, maximum: 10, nullable: true}
+        scale: {type: string, enum: ['', '3.0', '3.1', '4.0']}
+        severity: {$ref: '#/components/schemas/AdvisorySeverity'}
+        withdrawn: {type: boolean}
+        kev: {type: boolean}
+        sources: {type: array, items: {$ref: '#/components/schemas/AdvisoryCitation'}, maxItems: 3}
+        statuses:
+          type: object
+          required: [affected, fixed, not_affected, under_investigation]
+          properties:
+            affected: {type: integer, minimum: 0}
+            fixed: {type: integer, minimum: 0}
+            not_affected: {type: integer, minimum: 0}
+            under_investigation: {type: integer, minimum: 0}
+    AdvisoryPage:
+      type: object
+      required: [count, feeds, reviewed_agents, results]
+      properties:
+        count: {type: integer, minimum: 0}
+        reviewed_agents: {type: integer, minimum: 0}
+        feeds: {type: array, items: {$ref: '#/components/schemas/FeedState'}}
+        results: {type: array, items: {$ref: '#/components/schemas/Advisory'}, maxItems: 25}
+    ReviewPage:
+      type: object
+      required: [count, results]
+      properties:
+        count: {type: integer, minimum: 0}
+        results:
+          type: array
+          maxItems: 25
+          items:
+            type: object
+            required: [agent, agent_id, package, installed, fixed, observed, status, reference]
+            properties:
+              agent: {type: string, nullable: true}
+              agent_id: {type: string, format: uuid, nullable: true}
+              package: {type: string}
+              installed: {type: string, nullable: true}
+              fixed: {type: string}
+              observed: {type: string, format: date-time}
+              status: {$ref: '#/components/schemas/VendorStatus'}
+              reference: {type: string}
+    TriageManifest:
+      type: object
+      required: [schema, unit, counts, eligible, groups, truncated, limit, sha256]
+      properties:
+        schema: {type: string, enum: [triage-v1]}
+        unit: {type: string, enum: [reviewed_incident]}
+        counts: {type: object, additionalProperties: {type: integer, minimum: 0}}
+        eligible: {type: integer, minimum: 0}
+        groups: {type: integer, minimum: 0}
+        truncated: {type: boolean}
+        limit: {type: integer, minimum: 1}
+        sha256: {type: string, pattern: '^[a-f0-9]{64}$'}
+    HostKind: {type: string, enum: [unknown, local, physical, virtual, aws, cloud]}
+    SampleReceipt:
+      type: object
+      required: [id]
+      properties:
+        id: {type: string, format: uuid}
+    HostMetrics:
+      type: object
+      required: [id, observed, cpu, memory, memory_bytes, disk, processes, running, connections, interface, link, gateways, signal_dbm, rx_bytes, tx_bytes, connectivity, latency_ms]
+      properties:
+        id: {type: string, format: uuid}
+        observed: {type: string, format: date-time}
+        cpu: {type: number, minimum: 0, maximum: 100}
+        memory: {type: number, minimum: 0, maximum: 100}
+        memory_bytes: {type: integer, minimum: 0}
+        disk: {type: number, minimum: 0, maximum: 100}
+        processes: {type: integer, minimum: 0}
+        running: {type: integer, minimum: 0}
+        connections: {type: integer, nullable: true}
+        interface: {type: string, maxLength: 15}
+        link: {type: string}
+        gateways: {type: array, items: {type: string}, maxItems: 32}
+        signal_dbm: {type: integer, nullable: true, minimum: -127, maximum: -1}
+        rx_bytes: {type: integer, minimum: 0}
+        tx_bytes: {type: integer, minimum: 0}
+        connectivity: {type: string, enum: [disabled, reached, failed]}
+        latency_ms: {type: integer, nullable: true}
+    HealthPage:
+      type: object
+      required: [count, results, agent, heartbeat, daily]
+      properties:
+        count: {type: integer}
+        agent: {$ref: '#/components/schemas/Agent'}
+        heartbeat: {type: string, enum: [never, recent, stale, revoked]}
+        daily:
+          type: array
+          minItems: 7
+          maxItems: 7
+          items:
+            type: object
+            required: [day, samples, events, fixtures]
+            properties:
+              day: {type: string, format: date}
+              samples: {type: integer}
+              events: {type: integer}
+              fixtures: {type: integer}
+        results:
+          type: array
+          maxItems: 25
+          items:
+            allOf:
+              - {$ref: '#/components/schemas/HostMetrics'}
+              - type: object
+                required: [received, router]
+                properties:
+                  received: {type: string, format: date-time}
+                  router:
+                    type: object
+                    nullable: true
+                    required: [observed, count, devices]
+                    properties:
+                      observed: {type: string, format: date-time}
+                      count: {type: integer}
+                      devices: {type: array, nullable: true, items: {type: string}}
+    LabProposal:
+      type: object
+      additionalProperties: false
+      required: [request_id, backend, acknowledge]
+      properties:
+        request_id: {type: string, format: uuid}
+        backend: {type: string, enum: [simulator, namespace]}
+        acknowledge: {type: boolean, enum: [true]}
+        cycles: {type: integer, minimum: 1, maximum: 3, default: 1}
+        interval_seconds: {type: integer, minimum: 5, maximum: 30, default: 5}
+    LabSetting:
+      type: object
+      nullable: true
+      additionalProperties: false
+      description: Only the two predefined address and MAC pairs are permitted. Null means absent or masked.
+      required: [address, mac, mode]
+      properties:
+        mode: {type: string, enum: [static]}
+        address: {type: string, enum: [10.203.0.10/24, 10.203.0.11/24]}
+        mac: {type: string, enum: ['02:00:00:00:09:10', '02:00:00:00:09:11']}
+    LabPlan:
+      type: object
+      required: [request_id, agent_id, interface, profile, backend, original, proposed, cycles, interval_seconds, expires, status]
+      properties:
+        request_id: {type: string, format: uuid}
+        agent_id: {type: string, format: uuid}
+        interface: {type: string, enum: [siemlab0]}
+        profile: {type: string, enum: [isolated-static-v1]}
+        backend: {type: string, enum: [simulator, namespace]}
+        original: {$ref: '#/components/schemas/LabSetting'}
+        proposed: {$ref: '#/components/schemas/LabSetting'}
+        cycles: {type: integer, minimum: 1, maximum: 3}
+        interval_seconds: {type: integer, minimum: 5, maximum: 30}
+        expires: {type: string, format: date-time}
+        status: {type: string, enum: [requested, approved, running, cancel_requested, cancelled, expired, failed, restore_required, restored]}
+    LabReadings:
+      type: object
+      additionalProperties: false
+      required: [before, observed, after, error, elapsed_ms]
+      properties:
+        before: {$ref: '#/components/schemas/LabSetting'}
+        observed: {$ref: '#/components/schemas/LabSetting'}
+        after: {$ref: '#/components/schemas/LabSetting'}
+        error: {type: string, enum: ['', preflight, verification, interrupted, restore, timeout]}
+        elapsed_ms: {type: integer, minimum: 0, maximum: 60000}
+    LabRun:
+      type: object
+      additionalProperties: false
+      required: [number, started, finished, result, rollback, status]
+      properties:
+        number: {type: integer, minimum: 1, maximum: 3}
+        started: {type: string, format: date-time}
+        finished: {type: string, format: date-time, nullable: true}
+        result:
+          oneOf:
+            - {$ref: '#/components/schemas/LabReadings'}
+            - {type: object, nullable: true, enum: [null]}
+        rollback: {type: string, enum: [pending, verified, not_started, unverified]}
+        status: {type: string, enum: [running, restored, failed, restore_required]}
+    LabRecord:
+      allOf:
+        - {$ref: '#/components/schemas/LabPlan'}
+        - type: object
+          required: [created, approved, finished, cancelled, requester, operator, cancelled_by, runs]
+          properties:
+            created: {type: string, format: date-time}
+            approved: {type: string, format: date-time, nullable: true}
+            finished: {type: string, format: date-time, nullable: true}
+            cancelled: {type: string, format: date-time, nullable: true}
+            requester: {type: integer, nullable: true}
+            operator: {type: string}
+            cancelled_by: {type: integer, nullable: true}
+            runs: {type: array, maxItems: 3, items: {$ref: '#/components/schemas/LabRun'}}
+    LabPage:
+      type: object
+      required: [count, results, name, admin, active, original, proposed]
+      additionalProperties: false
+      properties:
+        count: {type: integer, minimum: 0}
+        results: {type: array, maxItems: 25, items: {$ref: '#/components/schemas/LabRecord'}}
+        name: {type: string}
+        admin: {type: boolean}
+        active: {type: boolean}
+        original: {$ref: '#/components/schemas/LabSetting'}
+        proposed: {$ref: '#/components/schemas/LabSetting'}
+    LabDecision:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [action]
+          properties:
+            action: {type: string, enum: [inspect]}
+        - type: object
+          additionalProperties: false
+          required: [action, operator, approval_id]
+          properties:
+            action: {type: string, enum: [approve]}
+            approval_id: {type: string, format: uuid}
+            operator: {type: string, pattern: '^uid:[0-9]{1,10}$'}
+        - type: object
+          additionalProperties: false
+          required: [action, approval_id, receipt, number]
+          properties:
+            action: {type: string, enum: [start, abandon]}
+            approval_id: {type: string, format: uuid}
+            receipt: {type: string, format: uuid}
+            number: {type: integer, minimum: 1, maximum: 3}
+        - type: object
+          additionalProperties: false
+          required: [action, approval_id, receipt, number, result]
+          properties:
+            action: {type: string, enum: [finish]}
+            approval_id: {type: string, format: uuid}
+            receipt: {type: string, format: uuid}
+            number: {type: integer, minimum: 1, maximum: 3}
+            result: {$ref: '#/components/schemas/LabReadings'}
+    TrainingFamily: {type: string, enum: [logistic, mlp, autoencoder, lstm, transformer]}
+    LearningPin: {type: string, pattern: '^[0-9a-f]{64}$'}
+    OptionalPin: {type: string, pattern: '^[0-9a-f]{64}$', nullable: true}
+    TrainingSource: {type: string, enum: [local, synthetic]}
+    LearningAction:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [action, enabled, hours, acknowledge]
+          properties:
+            action: {type: string, enum: [configure]}
+            enabled: {type: boolean}
+            hours: {type: integer, minimum: 0, maximum: 720}
+            acknowledge: {type: boolean, enum: [true]}
+        - type: object
+          additionalProperties: false
+          required: [action]
+          properties: {action: {type: string, enum: [queue]}}
+        - type: object
+          additionalProperties: false
+          required: [action, run]
+          properties:
+            action: {type: string, enum: [cancel, retry]}
+            run: {type: string, format: uuid}
+        - type: object
+          additionalProperties: false
+          required: [action, version, generation, acknowledge]
+          properties:
+            action: {type: string, enum: [approve, rollback]}
+            version: {$ref: '#/components/schemas/LearningPin'}
+            generation: {type: integer, minimum: 0}
+            acknowledge: {type: boolean, enum: [true]}
+        - type: object
+          additionalProperties: false
+          required: [action, incident, enabled, acknowledge]
+          properties:
+            action: {type: string, enum: [curate]}
+            incident: {type: string, format: uuid}
+            enabled: {type: boolean}
+            acknowledge: {type: boolean, enum: [true]}
+    ModelDeployment:
+      type: object
+      required: [action, actor, at, generation, previous, current]
+      properties:
+        action: {type: string, enum: [approve, rollback]}
+        actor: {type: integer}
+        at: {type: string, format: date-time}
+        generation: {type: integer}
+        previous: {$ref: '#/components/schemas/OptionalPin'}
+        current: {$ref: '#/components/schemas/OptionalPin'}
+    TrainingPage:
+      type: object
+      required: [workspace, family, admin, source, enabled, hours, due, generation, active, latest, deployments, deployment_count, checks, config, count, results]
+      properties:
+        workspace: {type: integer, minimum: 1}
+        family: {$ref: '#/components/schemas/TrainingFamily'}
+        admin: {type: boolean}
+        source: {$ref: '#/components/schemas/TrainingSource'}
+        enabled: {type: boolean}
+        hours: {type: integer, minimum: 0, maximum: 720}
+        due: {type: string, format: date-time, nullable: true}
+        generation: {type: integer, minimum: 0}
+        active: {$ref: '#/components/schemas/OptionalPin'}
+        latest: {$ref: '#/components/schemas/OptionalPin'}
+        deployments: {type: array, maxItems: 25, items: {$ref: '#/components/schemas/ModelDeployment'}}
+        deployment_count: {type: integer}
+        checks:
+          type: array
+          maxItems: 25
+          items:
+            type: object
+            required: [at, score, latency_ms, probe]
+            properties:
+              probe: {type: boolean, description: True only for a fixed synthetic check}
+              at: {type: string, format: date-time}
+              score: {type: number, nullable: true}
+              latency_ms: {type: number}
+        config: {$ref: '#/components/schemas/TrainingConfig'}
+        count: {type: integer}
+        results: {type: array, maxItems: 25, items: {$ref: '#/components/schemas/TrainingRun'}}
+    TrainingConfig:
+      type: object
+      required: [version, seed, epochs, min_rows, min_fresh, min_class, min_normal, min_f1, min_recall, max_fpr, max_regression, max_latency_ms, max_rss_mb, drift_threshold, seconds, quota_mb]
+      properties:
+        version: {type: string}
+      additionalProperties: {type: number}
+    TrainingRun:
+      type: object
+      required: [id, created, started, finished, status, reason, attempts, cancel_requested, generation, scheduled, drift, snapshot, manifest, model]
+      properties:
+        id: {type: string, format: uuid}
+        created: {type: string, format: date-time}
+        started: {type: string, format: date-time, nullable: true}
+        finished: {type: string, format: date-time, nullable: true}
+        status: {type: string, enum: [queued, running, completed, failed, skipped, cancelled]}
+        reason: {type: string}
+        attempts: {type: integer, minimum: 0, maximum: 3}
+        cancel_requested: {type: boolean}
+        generation: {type: integer}
+        scheduled: {type: boolean}
+        snapshot: {$ref: '#/components/schemas/OptionalPin'}
+        drift:
+          type: object
+          nullable: true
+          required: [status, shift, threshold, features, fresh, eligible, excluded]
+          properties:
+            status: {type: string, enum: [stable, shift, insufficient]}
+            shift: {type: number, nullable: true}
+            threshold: {type: number}
+            features: {type: array, maxItems: 3, items: {type: number}}
+            fresh: {type: integer}
+            eligible: {type: integer}
+            excluded: {type: object, additionalProperties: {type: integer}}
+        manifest:
+          type: object
+          nullable: true
+          required: [workspace, family, source, rows, features, labels, split, config, license, provenance, splits]
+          properties:
+            workspace: {type: integer}
+            family: {$ref: '#/components/schemas/TrainingFamily'}
+            source: {$ref: '#/components/schemas/TrainingSource'}
+            rows: {type: integer, maximum: 2000}
+            features: {type: string}
+            labels: {type: string}
+            split: {type: string}
+            config: {$ref: '#/components/schemas/TrainingConfig'}
+            license: {type: string}
+            provenance: {type: string}
+            splits:
+              type: object
+              required: [train, tune, holdout, fresh]
+              additionalProperties:
+                type: object
+                required: [digest, n, positive, hosts, start, end]
+                properties:
+                  digest: {$ref: '#/components/schemas/LearningPin'}
+                  n: {type: integer}
+                  positive: {type: integer}
+                  hosts: {type: integer}
+                  start: {type: integer, description: UTC seconds}
+                  end: {type: integer, description: UTC seconds}
+        model:
+          type: object
+          nullable: true
+          required: [version, verdict, card, candidate, champion, compared, reasons]
+          properties:
+            version: {$ref: '#/components/schemas/LearningPin'}
+            verdict: {type: string, enum: [passed, rejected]}
+            card:
+              type: object
+              required: [family, features, source, objective, torch, sklearn, loss, fit_rows, threshold, probe, peak_mb, cpu_seconds, seconds, seed]
+              properties:
+                family: {$ref: '#/components/schemas/TrainingFamily'}
+                source: {$ref: '#/components/schemas/TrainingSource'}
+                features: {type: string}
+                objective: {type: string}
+                torch: {type: string}
+                sklearn: {type: string}
+                loss: {type: array, minItems: 1, items: {type: number}}
+              additionalProperties: {type: number}
+            compared: {type: string}
+            reasons: {type: array, items: {type: string}}
+            candidate: {$ref: '#/components/schemas/EvaluationPair'}
+            champion:
+              oneOf:
+                - {$ref: '#/components/schemas/EvaluationPair'}
+                - {type: object, nullable: true, enum: [null]}
+    EvaluationPair:
+      type: object
+      required: [holdout, fresh]
+      properties:
+        holdout: {$ref: '#/components/schemas/TrainingMetrics'}
+        fresh: {$ref: '#/components/schemas/TrainingMetrics'}
+    ClassMetrics:
+      type: object
+      required: [precision, recall, f1, support]
+      properties:
+        precision: {type: number}
+        recall: {type: number}
+        f1: {type: number}
+        support: {type: integer}
+    TrainingMetrics:
+      type: object
+      required: [macro_f1, majority_f1, average_precision, n, recall, fpr, false_alerts, p95_ms, confirmed, false_positive, hosts]
+      properties:
+        confirmed: {$ref: '#/components/schemas/ClassMetrics'}
+        false_positive: {$ref: '#/components/schemas/ClassMetrics'}
+        hosts:
+          type: object
+          additionalProperties:
+            type: object
+            required: [n, macro_f1, false_per_observed_day]
+            additionalProperties: {type: number}
+      additionalProperties: {type: number}

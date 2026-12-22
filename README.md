@@ -4,7 +4,7 @@
 
 SIEM stands for *Security Information and Event Management*. This project brings security events, endpoint status, alerts, and investigation evidence into one dashboard. The current v3 workspace adds model-assisted triage while keeping review and decisions with the analyst.
 
-> **Start with [`ai-siem-v3-expanded`](https://github.com/pratikyelwande/SIEM/tree/ai-siem-v3-expanded).** This README is on the default branch, `main`, which contains the legacy implementation. The setup below is for the current v3 workspace, not the older Express, Java, or Go components.
+> **SIEM v3 is now on `main`.** Use the native Linux setup below. The older Express, Java and Go components remain in the repository for reference.
 
 [Features](#features) · [Architecture](#architecture) · [Quick start](#quick-start) · [Documentation](#documentation)
 
@@ -39,11 +39,11 @@ Run this on a Linux development machine. You need **Git, CPython 3.12 with venv,
 ### 1. Check out v3 and prepare PostgreSQL
 
 ```bash
-git clone --branch ai-siem-v3-expanded https://github.com/pratikyelwande/SIEM.git
+git clone --branch main https://github.com/pratikyelwande/SIEM.git
 cd SIEM
 ```
 
-Have your local database administrator create an empty development database and a dedicated login. The commands below assume both are named `siem`. Follow the [database setup in the native runbook](https://github.com/pratikyelwande/SIEM/blob/ai-siem-v3-expanded/docs/native.md#accounts-and-registry) for authentication. Do not reuse a production database.
+Have your local database administrator create an empty development database and a dedicated login. The commands below assume both are named `siem`. Follow the [database setup in the native runbook](docs/native.md#accounts-and-registry) for authentication. Do not reuse a production database.
 
 ### 2. Start the API
 
@@ -74,19 +74,23 @@ npm ci --ignore-scripts
 npm run dev
 ```
 
-Open [http://127.0.0.1:5173](http://127.0.0.1:5173) and create a local account. Signup does not grant workspace access. A trusted operator must grant the account a role using the [workspace access instructions](https://github.com/pratikyelwande/SIEM/blob/ai-siem-v3-expanded/docs/native.md#accounts-and-registry). Sign back in or reload, then open **Overview**. An empty workspace is expected before event ingestion.
+Open [http://127.0.0.1:5173](http://127.0.0.1:5173) and create a local account. Signup does not grant workspace access. A trusted operator must grant the account a role using the [workspace access instructions](docs/native.md#accounts-and-registry). Sign back in or reload, then open **Overview**. An empty workspace is expected before event ingestion.
 
-To try indexed event search with synthetic events, continue with the [native event search setup](https://github.com/pratikyelwande/SIEM/blob/ai-siem-v3-expanded/docs/native.md#native-event-search) and [fixture replay](https://github.com/pratikyelwande/SIEM/blob/ai-siem-v3-expanded/docs/native.md#read-only-endpoint-and-replay). Set up those optional services separately; do not expose the development servers publicly.
+To try indexed event search with synthetic events, continue with the [native event search setup](docs/native.md#native-event-search) and [fixture replay](docs/native.md#read-only-endpoint-and-replay). Set up those optional services separately; do not expose the development servers publicly.
 
 ## Documentation
 
 | Guide | Where to start |
 | --- | --- |
-| Local setup, workspace UI, and verification | [Native Linux runbook](https://github.com/pratikyelwande/SIEM/blob/ai-siem-v3-expanded/docs/native.md) |
-| HTTP API and data contracts | [API specification](https://github.com/pratikyelwande/SIEM/blob/ai-siem-v3-expanded/docs/architecture/api.yaml) |
-| Model experiments and limitations | [ML runbook](https://github.com/pratikyelwande/SIEM/blob/ai-siem-v3-expanded/docs/ml/README.md) |
-| Incident investigation and evidence | [AI Analyst guide](https://github.com/pratikyelwande/SIEM/blob/ai-siem-v3-expanded/docs/analyst.md) |
-| Latest verified workspace milestone | [Phase 11 report](https://github.com/pratikyelwande/SIEM/blob/ai-siem-v3-expanded/docs/phase-reports/phase-11.md) |
+| Local setup, workspace UI, and verification | [Native Linux runbook](docs/native.md) |
+| HTTP API and data contracts | [API specification](docs/architecture/api.yaml) |
+| Model experiments and limitations | [ML runbook](docs/ml/README.md) |
+| Incident investigation and evidence | [AI Analyst guide](docs/analyst.md) |
+| Network visibility and endpoint monitoring | [Network guide](docs/network.md) and [host health](docs/phase-reports/phase-8.6.md) |
+| Free advisory feeds and training data | [Advisory guide](docs/advisories.md) |
+| Isolated lab tests | [Lab guide](docs/lab.md) |
+| Managed model training and rollback | [Incident triage](docs/learning.md) |
+| Latest verified workspace milestone | [Phase 11 report](docs/phase-reports/phase-11.md) |
 
 ## Project status
 
@@ -94,4 +98,4 @@ SIEM v3 is a development and evaluation project, not a production deployment gui
 
 ## License
 
-The project's original code is licensed under the [MIT License](LICENSE). Third-party dependencies and datasets remain subject to their own terms. See the [research data card](https://github.com/pratikyelwande/SIEM/blob/ai-siem-v3-expanded/docs/ml/data-card.md) for dataset attribution and use restrictions.
+The project's original code is licensed under the [MIT License](LICENSE). Third-party dependencies and datasets remain subject to their own terms. See the [research data card](docs/ml/data-card.md) for dataset attribution and use restrictions.

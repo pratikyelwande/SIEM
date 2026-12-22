@@ -1,0 +1,13 @@
+{
+  "settings": {"number_of_shards": 1, "number_of_replicas": 0},
+  "mappings": {
+    "dynamic": "strict",
+    "properties": {
+      "workspace_id": {"type": "long"},
+      "digest": {"type": "keyword"},
+      "encoder": {"type": "keyword"},
+      "text": {"type": "text", "analyzer": "english"},
+      "vector": {"type": "float", "index": false, "doc_values": false}
+    }
+  }
+}

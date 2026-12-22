@@ -1,0 +1,78 @@
+[
+  {
+    "source": "RUNBOOK-SSH",
+    "title": "SSH authentication review",
+    "version": "1.0",
+    "date": "2026-12-18",
+    "topic": "auth_failures",
+    "sections": [
+      {
+        "text": "Repeated failed SSH logins can reflect an expired credential or a client retry. The rule counts three failures within five minutes on one endpoint. It cannot attribute them to one user.",
+        "hypotheses": ["A client may be retrying an old credential.", "Several users could have failed to sign in on the same host."],
+        "checks": ["Review successful logins around the failure window.", "Check whether a scheduled client recently changed credentials."]
+      },
+      {
+        "text": "Timing and collection delay matter when reading a backlog of authentication logs. A burst of old entries can share a collector timestamp. Compare source timestamps with collection time before estimating the login rate.",
+        "hypotheses": ["Reading a backlog may have compressed the observed interval.", "Closely spaced attempts could reflect automated retries."],
+        "checks": ["Compare source times against the collection interval.", "Review collector restart and log rotation records."]
+      }
+    ]
+  },
+  {
+    "source": "ATT&CK-T1110",
+    "title": "Brute force",
+    "version": "review-1",
+    "date": "2026-12-18",
+    "url": "https://attack.mitre.org/techniques/T1110/",
+    "topic": "auth_failures",
+    "sections": [
+      {
+        "text": "MITRE ATT&CK T1110 covers adversaries guessing credentials. Repeated authentication failures alone cannot establish brute force, password spraying, a particular actor or a successful compromise.",
+        "hypotheses": ["Credential guessing is one possible explanation.", "Ordinary sign-in errors could resemble repeated guessing."],
+        "checks": ["Compare the pattern across authorized account records.", "Look for subsequent successful sign-ins before escalating."]
+      }
+    ]
+  },
+  {
+    "source": "RUNBOOK-BGL",
+    "title": "Blue Gene/L benchmark review",
+    "version": "1.0",
+    "date": "2026-12-18",
+    "url": "https://github.com/logpai/loghub/tree/master/BGL",
+    "topic": "transformer",
+    "sections": [
+      {
+        "text": "An unusual BGL system event sequence crosses the Transformer threshold when the mean next-event surprise is high. The score measures prediction error across seven positions in eight events. It cannot prove intrusion.",
+        "hypotheses": ["An uncommon ordering of system messages may have raised the score.", "Sparse sampling could produce unusual transitions."],
+        "checks": ["Review the eight ordered events against the detector threshold.", "Compare adjacent event times and subsystem transitions."]
+      },
+      {
+        "text": "Unknown tokens and vocabulary drift reduce coverage. Unseen templates share the same unknown token. Compare unfamiliar event signatures with the training vocabulary before interpreting anomaly scores.",
+        "hypotheses": ["Unfamiliar templates may limit the model's interpretation.", "The benchmark vocabulary may omit relevant event types."],
+        "checks": ["Check the unknown token count for this window.", "Review template coverage for the pinned model version."]
+      }
+    ]
+  },
+  {
+    "source": "CVE-2024-6387",
+    "title": "OpenSSH exposure evidence",
+    "version": "review-1",
+    "date": "2026-12-18",
+    "url": "https://www.cve.org/CVERecord?id=CVE-2024-6387",
+    "topic": "inventory",
+    "sections": [
+      {"text": "OpenSSH server vulnerability CVE-2024-6387 assessment requires a verified installed package version and vendor patch status. Failed logins are insufficient evidence of vulnerability or exploitation."}
+    ]
+  },
+  {
+    "source": "KEV-CVE-2024-3400",
+    "title": "Known exploited vulnerability inventory review",
+    "version": "review-1",
+    "date": "2026-12-18",
+    "url": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog?search_api_fulltext=CVE-2024-3400",
+    "topic": "inventory",
+    "sections": [
+      {"text": "The CISA KEV listing for CVE-2024-3400 concerns Palo Alto Networks PAN-OS GlobalProtect. A catalog listing cannot establish exposure on an individual asset without product and configuration inventory."}
+    ]
+  }
+]

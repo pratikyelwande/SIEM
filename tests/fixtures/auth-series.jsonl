@@ -1,0 +1,7 @@
+{"observed_at_utc":"2025-02-21T05:01:00Z","event_type":"auth.success","severity":"info","message":"Synthetic login success"}
+{"observed_at_utc":"2025-02-21T05:01:01Z","event_type":"auth.failure","severity":"warning","message":"Synthetic login failure"}
+{"observed_at_utc":"2025-02-21T05:01:02Z","event_type":"auth.failure","severity":"warning","message":"Synthetic login failure"}
+{"observed_at_utc":"2025-02-21T05:01:03Z","event_type":"auth.failure","severity":"warning","message":"Synthetic login failure"}
+{"observed_at_utc":"2025-02-21T05:01:04Z","event_type":"auth.failure","severity":"warning","message":"Synthetic login failure"}
+{"observed_at_utc":"2025-02-21T05:01:05Z","event_type":"auth.failure","severity":"warning","message":"Synthetic login failure"}
+{"observed_at_utc":"2025-02-21T05:01:06Z","event_type":"auth.failure","severity":"warning","message":"Synthetic login failure"}
