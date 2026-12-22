@@ -57,6 +57,18 @@ class NetworkAgentTests(unittest.TestCase):
 
     @patch("python_agent.network.output")
     def test_only_known_active_profile_methods(self, run):
+        from python_agent.network import profile_modes
+
+        for method, expected in (
+            ("auto", "unknown"),
+            ("manual", "static"),
+            ("dhcp", "dhcp"),
+        ):
+            run.side_effect = [
+                "46de11df-8c4a-4fdc-9ada-018716186235",
+                "auto\n" + method,
+            ]
+            self.assertEqual(profile_modes("lab0"), ("dhcp", expected))
         for method, expected in (
             ("auto", "dhcp"),
             ("manual", "static"),

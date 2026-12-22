@@ -75,3 +75,19 @@ The event index contains only IDs, field names, status and generic network messa
 For Linux inventory the agent also reads the active NetworkManager profile UUID and its IPv4 method through two bounded, read-only local queries when nmcli is available. Only the method category reaches the server. The Network page shows manual as Static and auto as Automatic (DHCP). These report the configured profile. They do not prove a lease was granted. Disabled, unsupported or missing data and old observations remain distinguishable where possible. Missing information displays as Unknown. The agent never infers assignment from an address lifetime.
 
 The **Lab tests** link opens the [isolated workflow](lab.md) for the enrolled agent. Selecting a network interface in this view never makes it a configuration target. Lab readings stay separate from network observations and identity alerts.
+
+## Phase 12A · Verify identity on Jarvis
+
+Use the [native Linux setup](native.md) with an empty development database and a separate private agent state directory. Enroll the laptop once, keeping that directory for subsequent measurements. In a local terminal choose the actual Wi-Fi interface from the operating system. Set `STATE` to the enrollment directory and `IFACE` to that interface. Run unprivileged.
+
+```sh
+ip -j address show dev "$IFACE"
+ip -j -4 route show default dev "$IFACE"
+ip -j -6 route show default dev "$IFACE"
+nmcli -g GENERAL.CON-UUID device show "$IFACE"
+python -m python_agent.network --state "$STATE" --interface "$IFACE"
+```
+
+With the returned profile UUID in `PROFILE`, compare `nmcli -g ipv4.method,ipv6.method connection show uuid "$PROFILE"`. No profile means unknown. IPv6 auto alone cannot establish DHCP. Linux address scope describes routing scope. Private address groups use RFC 1918 and IPv6 ULA only. Legacy missing scopes remain unknown. A missing permaddr stays unknown even when a current MAC exists.
+
+Under Agents open Agent details and select the Linux interface. Compare the time, MAC fields, profile methods, link, address prefixes, scopes and gateways locally. Open Identity history and the Overview summary. Do not copy any real values into the repository. Leave both connectivity and public egress flags off. A successful egress reading becomes stale after five minutes. Failed and disabled checks retain any dated last success. The first snapshot initializes the baseline. Selecting a new one leaves the original and previous observations intact. A fixture cannot validate this live workflow.

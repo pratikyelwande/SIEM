@@ -37,3 +37,18 @@ test("baseline requires CSRF and the reviewed snapshot receipt", async (t) => {
   });
   await assert.rejects(networkApi.baseline(id, id, crypto.randomUUID()));
 });
+
+test("last successes never stand in for a current egress address", async () => {
+  const { egressState } = await import("../src/lib/api.ts");
+  const item = {
+    status: "observed",
+    checked: "2025-01-01T00:00:00Z",
+    address: "192.0.2.10",
+  };
+  const now = Date.parse(item.checked);
+  assert.equal(egressState(item, now + 299999), "Current");
+  assert.equal(egressState(item, now + 300000), "Stale");
+  assert.equal(egressState(undefined), "Unknown");
+  assert.equal(egressState({ ...item, status: "error" }), "Failed");
+  assert.equal(egressState({ ...item, status: "disabled" }), "Disabled");
+});

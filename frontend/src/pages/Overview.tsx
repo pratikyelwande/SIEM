@@ -1,4 +1,5 @@
 import "./overview.css";
+import Identity from "./Identity";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -331,6 +332,7 @@ function Snapshot({ data }: { data: OverviewData }) {
           hint={number(incidents.high) + " high severity · Now"}
         />
       </div>
+      <Identity workspace={data.workspace} key={data.workspace} />
       <div className="analysis-grid">
         <Timeline data={data} key={data.workspace + data.period} />
         <Scoring data={data} />

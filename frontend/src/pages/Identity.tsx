@@ -1,0 +1,221 @@
+import { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
+import {
+  networkApi,
+  egressState,
+  message,
+  type Snapshot,
+  type Interface,
+} from "@/lib/api";
+import { Network } from "lucide-react";
+
+const date = (s: string) => new Date(s).toLocaleString();
+const link = "text-teal-300 hover:underline";
+const mode = {
+  unknown: "Unknown",
+  dhcp: "DHCP",
+  static: "Static",
+  disabled: "Disabled",
+};
+
+export function Egress({
+  row,
+  family,
+}: {
+  row: Snapshot;
+  family: "ipv4" | "ipv6";
+}) {
+  const item = row.public[family],
+    last = row.last[family],
+    first = row.first[family];
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (item.checked && item.status === "observed") {
+      const t = Date.parse(item.checked) - Date.now();
+      const ms = t > 0 ? t : t + 300000;
+      if (ms > 0) {
+        const timer = setTimeout(
+          () => tick((x) => x + 1),
+          Math.min(ms + 10, 300010),
+        );
+        return () => clearTimeout(timer);
+      }
+    }
+  });
+  const status = egressState(item);
+  return (
+    <>
+      <span>{status === "Current" ? item.address : status}</span>
+      {item.checked && (
+        <small className="block text-zinc-400">
+          Checked {date(item.checked)}
+        </small>
+      )}
+      {status !== "Current" && last?.checked && (
+        <small className="block text-zinc-400">
+          Last success · {last.address} · {date(last.checked)}
+        </small>
+      )}
+      {first?.checked && first.checked !== last?.checked && (
+        <small className="block text-zinc-400">
+          First success · {first.address} · {date(first.checked)}
+        </small>
+      )}
+    </>
+  );
+}
+
+export default function Identity({
+  agent = "",
+  workspace,
+}: {
+  agent?: string;
+  workspace?: number;
+}) {
+  const [page, setPage] = useState(1),
+    [selected, select] = useState(""),
+    [error, fail] = useState("");
+  const [data, set] = useState<{ count: number; results: Interface[] }>();
+  useEffect(() => {
+    const controller = new AbortController();
+    const load = async () => {
+      try {
+        const d = await networkApi.inventory(
+          page,
+          agent,
+          "",
+          AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
+          workspace,
+        );
+        if (!controller.signal.aborted) {
+          set(d);
+          fail("");
+        }
+      } catch (e) {
+        if (!controller.signal.aborted) {
+          set(undefined);
+          fail(message(e));
+        }
+      }
+    };
+    set(undefined);
+    void load();
+    const timer = setInterval(load, 60000);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+    };
+  }, [agent, page, workspace]);
+  const item =
+    data?.results.find((x) => x.id === selected) ??
+    data?.results.find((x) => x.source === "linux.network") ??
+    data?.results[0];
+  const r = item?.current;
+  const addresses = (family: string) =>
+    r?.addresses
+      .filter((a) => a.private && a.family === family)
+      .map((a) => a.value + " · " + a.scope)
+      .join(", ") || "None observed";
+  const fields =
+    item && r
+      ? {
+          "Permanent MAC · OS": r.permanent_mac,
+          "First observed MAC": item.original.mac,
+          "Active baseline MAC": item.baseline.mac,
+          "Current MAC": r.mac,
+          "Private IPv4": addresses("IPv4"),
+          "Private IPv6": addresses("IPv6"),
+          "Other addresses":
+            r.addresses
+              .filter((a) => !a.private)
+              .map((a) => a.value + " · " + a.scope)
+              .join(", ") || "None observed",
+          "Default gateways": r.gateways.join(", ") || "None observed",
+          "IPv4 profile": mode[r.ipv4_mode],
+          "IPv6 profile": mode[r.ipv6_mode],
+          "Public egress IPv4": <Egress row={r} family="ipv4" />,
+          "Public egress IPv6": <Egress row={r} family="ipv6" />,
+        }
+      : {};
+  return (
+    <section
+      className="surface p-4 space-y-3 text-sm min-w-0 border border-zinc-800 rounded-xl"
+      aria-label="Network Identity"
+    >
+      <div className="flex flex-wrap gap-3 items-center">
+        <h2 className="font-semibold flex gap-2 items-center mr-auto">
+          <Network size={17} aria-hidden className="text-teal-400" />
+          Network Identity
+        </h2>
+        {item && data && (
+          <>
+            <select
+              aria-label="Identity interface"
+              value={item.id}
+              className="rounded-md bg-zinc-900 border border-zinc-700 px-2 py-1 max-w-full"
+              onChange={(e) => select(e.target.value)}
+            >
+              {data.results.map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.agent_name} · {x.name} ·{" "}
+                  {x.source === "fixture" ? "Fixture" : "Linux"}
+                </option>
+              ))}
+            </select>
+            {data.count > 25 && (
+              <>
+                <button disabled={page === 1} onClick={() => setPage(page - 1)}>
+                  Previous
+                </button>
+                <button
+                  disabled={page * 25 >= data.count}
+                  onClick={() => setPage(page + 1)}
+                >
+                  Next
+                </button>
+              </>
+            )}
+            <Link className={link} to={"/network?interface_id=" + item.id}>
+              Identity history
+            </Link>
+          </>
+        )}
+      </div>
+      {error ? (
+        <p role="alert">{error}</p>
+      ) : !data ? (
+        <p>Loading identity…</p>
+      ) : !r ? (
+        <p className="text-zinc-400">No interface readings yet.</p>
+      ) : (
+        <>
+          <p className="text-zinc-400 break-words">
+            {item.source === "fixture" ? "Fixture · " : ""}Link {r.state} ·{" "}
+            {date(r.observed)} {!item.can_manage && " · Addresses masked"}
+          </p>
+          {workspace ? (
+            <p className="break-all">
+              MAC {r.mac ?? "Unknown"} ·{" "}
+              {r.addresses.map((a) => a.value).join(", ") || "No addresses"} ·{" "}
+              <Link
+                className={link}
+                to={"/agents/" + item.agent_id + "/health"}
+              >
+                Agent details
+              </Link>
+            </p>
+          ) : (
+            <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              {Object.entries(fields).map(([k, v]) => (
+                <div key={k} className="min-w-0">
+                  <dt className="text-zinc-400 text-xs mb-1">{k}</dt>
+                  <dd className="break-all">{v ?? "Unknown"}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </>
+      )}
+    </section>
+  );
+}

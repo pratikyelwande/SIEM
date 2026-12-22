@@ -145,9 +145,23 @@ def validate(data):
     identity = data["identity"]
     required = "state mac permanent_mac addresses gateways ipv4 ipv6"
     check(isinstance(identity, dict))
-    if "ipv4_mode" in identity:
-        check(identity["ipv4_mode"] in ("static", "dhcp", "disabled", "unknown"))
-        required += " ipv4_mode"
+    for key in ("ipv4_mode", "ipv6_mode"):
+        if key in identity:
+            check(identity[key] in ("static", "dhcp", "disabled", "unknown"))
+            required += " " + key
+    if "scopes" in identity:
+        scopes = identity["scopes"]
+        check(
+            isinstance(scopes, list)
+            and len(scopes) == len(identity.get("addresses", []))
+        )
+        check(
+            all(
+                s in ("global", "link", "host", "site", "nowhere", "unknown")
+                for s in scopes
+            )
+        )
+        required += " scopes"
     fields(identity, required)
     check(
         identity["state"]

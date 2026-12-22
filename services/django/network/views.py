@@ -1,3 +1,5 @@
+from ipaddress import ip_interface, ip_network
+
 from accounts.models import Audit, Membership
 from agents.views import visible
 from django.db import IntegrityError, transaction
@@ -38,6 +40,22 @@ def egress(items, allowed):
     }
 
 
+PRIVATE = tuple(
+    map(ip_network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"))
+)
+
+
+def local_addresses(identity, allowed):
+    for i, addr in enumerate(identity["addresses"]):
+        ip = ip_interface(addr).ip
+        yield dict(
+            family=f"IPv{ip.version}",
+            value=masked(addr, allowed),
+            private=any(ip in n for n in PRIVATE),
+            scope=identity["scopes"][i] if "scopes" in identity else "unknown",
+        )
+
+
 def snapshot(row, allowed):
     identity = row.identity
     return dict(
@@ -47,10 +65,8 @@ def snapshot(row, allowed):
         ipv4_mode=identity.get("ipv4_mode", "unknown"),
         mac=masked(identity["mac"], allowed),
         permanent_mac=masked(identity["permanent_mac"], allowed),
-        addresses=[
-            dict(family="IPv6" if ":" in addr else "IPv4", value=masked(addr, allowed))
-            for addr in identity["addresses"]
-        ],
+        addresses=list(local_addresses(identity, allowed)),
+        ipv6_mode=identity.get("ipv6_mode", "unknown"),
         gateways=[masked(addr, allowed) for addr in identity["gateways"]],
         public=egress({key: identity[key] for key in FAMILIES}, allowed),
         first=egress(row.first_egress, allowed),
@@ -59,6 +75,7 @@ def snapshot(row, allowed):
 
 
 class Inventory(Page):
+    workspace_id = serializers.IntegerField(min_value=1, required=False)
     agent_id = serializers.UUIDField(required=False)
     interface_id = serializers.UUIDField(required=False)
 
@@ -70,6 +87,8 @@ def inventory(request):
     params.is_valid(raise_exception=True)
     filters = dict(params.validated_data)
     filters.pop("page")
+    if "workspace_id" in filters:
+        filters["agent__workspace_id"] = filters.pop("workspace_id")
     if "interface_id" in filters:
         filters["pk"] = filters.pop("interface_id")
     rows = (

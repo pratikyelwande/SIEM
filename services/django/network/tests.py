@@ -76,6 +76,21 @@ class NetworkTests(TestCase):
         self.assertEqual(row["original"]["ipv4_mode"], "dhcp")
         self.assertEqual(row["current"]["ipv4_mode"], "unknown")
 
+    def test_scopes_and_identity(self):
+        data = self.first["identity"]
+        data.update(scopes=["external"])
+        self.assertEqual(self.send(self.first).status_code, 400)
+        data.update(scopes=["global"] * len(data["addresses"]), ipv6_mode="static")
+        self.pair()
+        self.assertEqual(NetworkInterface.objects.count(), 1)
+        url = BASE + "interfaces/?workspace_id="
+        self.assertEqual(self.browser.get(url + "9999").json()["count"], 0)
+        item = self.browser.get(url + str(self.agent.workspace_id)).json()["results"][0]
+        self.assertEqual(item["original"]["ipv6_mode"], "static")
+        self.assertEqual(item["original"]["addresses"][0]["scope"], "global")
+        self.assertEqual(item["current"]["addresses"][0]["scope"], "unknown")
+        self.assertEqual(item["agent_id"], str(self.agent.pk))
+
     def pair(self):
         for data in (self.first, self.change):
             self.assertEqual(self.send(data).status_code, 202)

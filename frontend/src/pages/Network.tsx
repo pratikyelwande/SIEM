@@ -1,3 +1,4 @@
+import { Egress } from "./Identity";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -72,30 +73,7 @@ function Failure({ error }: { error: unknown }) {
 
 function values(item: Snapshot) {
   function external(key: "ipv4" | "ipv6") {
-    const current = item.public[key],
-      initial = item.first[key],
-      last = item.last[key];
-    return (
-      <>
-        {current.address ??
-          (current.status === "error" ? "Lookup failed" : "Disabled")}
-        {current.checked && (
-          <span className={"block text-xs " + dim}>
-            {date(current.checked)}
-          </span>
-        )}
-        {initial && (
-          <span className={"block text-xs " + dim}>
-            First observed {initial.address} · {date(initial.checked!)}
-          </span>
-        )}
-        {!current.address && last && (
-          <span className={"block text-xs " + dim}>
-            Last observed {last.address} · {date(last.checked!)}
-          </span>
-        )}
-      </>
-    );
+    return <Egress row={item} family={key} />;
   }
   return {
     Observed: date(item.observed),
@@ -106,13 +84,15 @@ function values(item: Snapshot) {
       disabled: "Disabled",
       unknown: "Unknown",
     }[item.ipv4_mode],
+    "IPv6 profile": item.ipv6_mode,
     MAC: item.mac ?? "Unknown",
     "Hardware MAC": item.permanent_mac
       ? item.permanent_mac + " · Linux permaddr"
       : "Unknown",
     "Local addresses":
-      item.addresses.map((a) => a.family + " · " + a.value).join(", ") ||
-      "None observed",
+      item.addresses
+        .map((a) => a.family + " · " + a.value + " · " + a.scope)
+        .join(", ") || "None observed",
     "Default gateways": item.gateways.join(", ") || "None observed",
     "Public IPv4": external("ipv4"),
     "Public IPv6": external("ipv6"),

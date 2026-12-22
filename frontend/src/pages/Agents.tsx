@@ -208,7 +208,8 @@ export default function Agents() {
                             className="block text-teal-300 hover:underline"
                             to={"/agents/" + agent.id + "/health"}
                           >
-                            View health
+                            <span aria-hidden="true">Agent details · </span>View
+                            health
                           </Link>
                           <Link
                             className="block text-teal-300 hover:underline"

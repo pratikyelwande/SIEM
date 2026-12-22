@@ -393,7 +393,19 @@ const egress = z.object({
   checked: when.nullable(),
   address: z.string().nullable(),
 });
+export function egressState(
+  item: z.infer<typeof egress> | undefined,
+  now = Date.now(),
+) {
+  if (!item) return "Unknown";
+  if (item.status === "disabled") return "Disabled";
+  if (item.status === "error") return "Failed";
+  if (!item.checked || !item.address || Date.parse(item.checked) > now)
+    return "Unknown";
+  return now - Date.parse(item.checked) >= 300000 ? "Stale" : "Current";
+}
 const snapshot = z.object({
+  ipv6_mode: z.enum(["static", "dhcp", "disabled", "unknown"]),
   id: uuid,
   observed: when,
   state: z.string(),
@@ -401,7 +413,12 @@ const snapshot = z.object({
   mac: z.string().nullable(),
   permanent_mac: z.string().nullable(),
   addresses: z.array(
-    z.object({ family: z.enum(["IPv4", "IPv6"]), value: z.string() }),
+    z.object({
+      family: z.enum(["IPv4", "IPv6"]),
+      value: z.string(),
+      scope: z.string(),
+      private: z.boolean(),
+    }),
   ),
   gateways: z.array(z.string()),
   public: z.object({ ipv4: egress, ipv6: egress }),
@@ -491,13 +508,20 @@ export const networkApi = {
     agent: string,
     selected: string,
     signal: AbortSignal,
+    workspace?: number,
   ) {
     const params = new URLSearchParams({ page: String(page) });
     if (agent) params.set("agent_id", uuid.parse(agent));
+    if (workspace) params.set("workspace_id", String(workspace));
     if (selected) params.set("interface_id", uuid.parse(selected));
-    return pageOf(networkInterface).parse(
-      await request("network/interfaces/?" + params, undefined, signal),
-    );
+    return pageOf(
+      networkInterface.refine(
+        (i) =>
+          (!workspace || i.workspace_id === workspace) &&
+          (!agent || i.agent_id === agent) &&
+          (!selected || i.id === selected),
+      ),
+    ).parse(await request("network/interfaces/?" + params, undefined, signal));
   },
   async history(id: string, page: number, event: string, signal: AbortSignal) {
     const params = new URLSearchParams({ page: String(page) });

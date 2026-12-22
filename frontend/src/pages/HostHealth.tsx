@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import Identity from "./Identity";
 import { Link, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { hostHealth, message } from "@/lib/api";
@@ -186,6 +187,7 @@ export default function HostHealth() {
           Refresh
         </Button>
       </div>
+      <Identity agent={id} key={id + version} />
       {failure ? (
         <p role="alert">{failure}</p>
       ) : !data ? (

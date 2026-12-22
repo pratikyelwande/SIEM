@@ -81,7 +81,7 @@ def output(argv, limit=65536):
                 proc.kill()
 
 
-def ipv4_mode(name):
+def profile_modes(name):
     """Read only the active NetworkManager profile method. Never infer from an address."""
     check(re.fullmatch(NAME, name))
     try:
@@ -93,7 +93,7 @@ def ipv4_mode(name):
             [
                 "/usr/bin/nmcli",
                 "-g",
-                "ipv4.method",
+                "ipv4.method,ipv6.method",
                 "connection",
                 "show",
                 "uuid",
@@ -101,11 +101,19 @@ def ipv4_mode(name):
             ],
             64,
         ).strip()
-        return {"manual": "static", "auto": "dhcp", "disabled": "disabled"}.get(
-            method, "unknown"
-        )
+        v4, _, v6 = method.partition("\n")
+        # IPv6 auto can use SLAAC and is insufficient evidence of DHCP.
+        modes = {"manual": "static", "disabled": "disabled"}
+        return {**modes, "auto": "dhcp"}.get(v4, "unknown"), {
+            **modes,
+            "dhcp": "dhcp",
+        }.get(v6, "unknown")
     except (OSError, ValueError, subprocess.TimeoutExpired):
-        return "unknown"
+        return "unknown", "unknown"
+
+
+def ipv4_mode(name):
+    return profile_modes(name)[0]
 
 
 def inventory(name):
@@ -124,7 +132,9 @@ def inventory(name):
         )
 
     addresses = {
-        str(ip_interface(f"{row['local']}/{row['prefixlen']}"))
+        str(ip_interface(f"{row['local']}/{row['prefixlen']}")): row.get(
+            "scope", "unknown"
+        )
         for row in link["addr_info"]
         if row["family"] in ("inet", "inet6")
     }
@@ -134,9 +144,17 @@ def inventory(name):
         for row in query(family, "route", "show", "default")
         if row.get("gateway")
     }
+    v4, v6 = profile_modes(name)
     return dict(
         state=link.get("operstate", "UNKNOWN").lower(),
-        ipv4_mode=ipv4_mode(name),
+        ipv4_mode=v4,
+        ipv6_mode=v6,
+        scopes=[
+            addresses[x]
+            if addresses[x] in ("global", "link", "host", "site", "nowhere")
+            else "unknown"
+            for x in sorted(addresses)
+        ],
         mac=mac("address"),
         permanent_mac=mac("permaddr"),
         addresses=sorted(addresses),

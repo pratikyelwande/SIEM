@@ -426,6 +426,7 @@ paths:
       parameters:
         - {$ref: '#/components/parameters/Page'}
         - {name: agent_id, in: query, schema: {type: string, format: uuid}}
+        - {name: workspace_id, in: query, schema: {type: integer, minimum: 1}}
         - {name: interface_id, in: query, schema: {type: string, format: uuid}}
       responses:
         '200': {description: Newest interfaces first, content: {application/json: {schema: {$ref: '#/components/schemas/InterfacePage'}}}}
@@ -1003,9 +1004,11 @@ components:
       properties:
         state: {type: string, enum: [up, down, unknown, dormant, lowerlayerdown, testing, notpresent]}
         ipv4_mode: {type: string, enum: [static, dhcp, disabled, unknown]}
+        ipv6_mode: {type: string, enum: [static, dhcp, disabled, unknown]}
         mac: {type: string, nullable: true}
         permanent_mac: {type: string, nullable: true}
         gateways: {type: array, maxItems: 32, items: {type: string}}
+        scopes: {type: array, maxItems: 32, items: {type: string, enum: [global, link, host, site, nowhere, unknown]}}
         addresses: {type: array, maxItems: 32, items: {type: string}}
         ipv4: {$ref: '#/components/schemas/EgressCheck'}
         ipv6: {$ref: '#/components/schemas/EgressCheck'}
@@ -1090,16 +1093,17 @@ components:
     IdentityReading:
       type: object
       additionalProperties: false
-      required: [id, observed, state, ipv4_mode, mac, permanent_mac, gateways, addresses, public, first, last]
+      required: [id, observed, state, ipv4_mode, ipv6_mode, mac, permanent_mac, gateways, addresses, public, first, last]
       properties:
         id: {type: string, format: uuid}
         observed: {type: string, format: date-time}
         state: {type: string, enum: [up, down, unknown, dormant, lowerlayerdown, testing, notpresent]}
         ipv4_mode: {type: string, enum: [static, dhcp, disabled, unknown]}
+        ipv6_mode: {type: string, enum: [static, dhcp, disabled, unknown]}
         mac: {type: string, nullable: true}
         permanent_mac: {type: string, nullable: true}
         gateways: {type: array, maxItems: 32, items: {type: string}}
-        addresses: {type: array, maxItems: 32, items: {type: object, additionalProperties: false, required: [family, value], properties: {family: {type: string, enum: [IPv4, IPv6]}, value: {type: string}}}}
+        addresses: {type: array, maxItems: 32, items: {type: object, additionalProperties: false, required: [family, value, scope, private], properties: {scope: {type: string}, private: {type: boolean}, family: {type: string, enum: [IPv4, IPv6]}, value: {type: string}}}}
         public: {type: object, additionalProperties: false, required: [ipv4, ipv6], properties: {ipv4: {$ref: '#/components/schemas/EgressCheck'}, ipv6: {$ref: '#/components/schemas/EgressCheck'}}}
         first: {type: object, properties: {ipv4: {$ref: '#/components/schemas/EgressCheck'}, ipv6: {$ref: '#/components/schemas/EgressCheck'}}, additionalProperties: false}
         last: {type: object, properties: {ipv4: {$ref: '#/components/schemas/EgressCheck'}, ipv6: {$ref: '#/components/schemas/EgressCheck'}}, additionalProperties: false}
