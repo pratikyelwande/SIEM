@@ -4,6 +4,7 @@ import { useAppDispatch } from "@/store/hooks";
 import { loginSuccess, logout } from "@/store/slices/authSlice";
 import { api, ApiError } from "@/lib/api";
 import Auth from "./pages/Auth";
+import Models from "./pages/Models";
 import Lab from "./pages/Lab";
 import HostHealth from "./pages/HostHealth";
 import Agents from "./pages/Agents";
@@ -72,6 +73,7 @@ export default function App() {
               path="/incidents/:id?"
               element={<Review screen="incidents" />}
             />
+            <Route path="/models" element={<Models />} />
             <Route path="/scoring" element={<Review screen="scoring" />} />
             <Route path="/logs" element={<Navigate to="/events" replace />} />
           </Route>

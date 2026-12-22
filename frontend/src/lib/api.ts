@@ -810,3 +810,266 @@ export const labApi = {
       );
   },
 };
+
+export const families = [
+  "logistic",
+  "mlp",
+  "autoencoder",
+  "lstm",
+  "transformer",
+] as const;
+const family = z.enum(families);
+export type Family = z.infer<typeof family>;
+const pin = z.string().regex(/^[a-f0-9]{64}$/);
+const ratio = z.number().min(0).max(1);
+const real = z.number().finite().nonnegative();
+const stats = z.object({
+  precision: ratio,
+  recall: ratio,
+  f1: ratio,
+  support: counter,
+});
+const evaluation = z.object({
+  n: counter,
+  macro_f1: ratio,
+  majority_f1: ratio,
+  recall: ratio,
+  fpr: ratio,
+  average_precision: ratio,
+  false_alerts: counter,
+  p95_ms: real,
+  confirmed: stats,
+  false_positive: stats,
+  hosts: z.record(
+    z.object({ n: counter, macro_f1: ratio, false_per_observed_day: real }),
+  ),
+});
+const pair = z.object({ fresh: evaluation, holdout: evaluation });
+const dataSource = z.enum(["synthetic", "local"]);
+const release = z.object({
+  version: pin,
+  verdict: z.enum(["passed", "rejected"]),
+  compared: z.union([pin, z.literal("")]),
+  candidate: pair,
+  champion: pair.nullable(),
+  reasons: z.array(z.string()),
+  card: z.object({
+    family,
+    source: dataSource,
+    features: z.literal("incident-window-v1"),
+    objective: z.string(),
+    loss: z.array(real).min(1),
+    threshold: real,
+    seconds: real,
+    cpu_seconds: real,
+    peak_mb: real,
+    fit_rows: counter,
+    seed: counter,
+    torch: z.string(),
+    sklearn: z.string(),
+  }),
+});
+const splitStats = z.object({
+  n: counter,
+  positive: counter,
+  hosts: counter,
+  start: counter,
+  end: counter,
+  digest: pin,
+});
+const trainRun = z.object({
+  id: uuid,
+  status: z.enum([
+    "queued",
+    "running",
+    "cancelled",
+    "completed",
+    "failed",
+    "skipped",
+  ]),
+  created: when,
+  started: when.nullable(),
+  finished: when.nullable(),
+  reason: z.string(),
+  attempts: counter,
+  scheduled: z.boolean(),
+  cancel_requested: z.boolean(),
+  generation: counter,
+  drift: z
+    .object({
+      eligible: counter,
+      fresh: counter,
+      excluded: z.record(counter),
+      status: z.enum(["stable", "shift", "insufficient"]),
+      shift: real.nullable(),
+      features: z.array(real),
+      threshold: real,
+    })
+    .nullable(),
+  snapshot: pin.nullable(),
+  manifest: z
+    .object({
+      workspace: counter,
+      family,
+      source: dataSource,
+      rows: counter,
+      features: z.string(),
+      labels: z.string(),
+      split: z.string(),
+      license: z.string(),
+      provenance: z.string(),
+      splits: z.object({
+        train: splitStats,
+        tune: splitStats,
+        fresh: splitStats,
+        holdout: splitStats,
+      }),
+    })
+    .nullable(),
+  model: release.nullable(),
+});
+const deployment = z.object({
+  action: z.enum(["approve", "rollback"]),
+  at: when,
+  actor: counter,
+  previous: pin.nullable(),
+  current: pin.nullable(),
+  generation: counter,
+});
+const trainingPage = pageOf(trainRun).extend({
+  workspace: counter,
+  family,
+  admin: z.boolean(),
+  source: dataSource,
+  enabled: z.boolean(),
+  hours: counter,
+  due: when.nullable(),
+  active: pin.nullable(),
+  latest: pin.nullable(),
+  generation: counter,
+  deployments: z.array(deployment),
+  deployment_count: counter,
+  checks: z.array(
+    z.object({
+      at: when,
+      score: real.nullable(),
+      latency_ms: real,
+      probe: z.boolean(),
+    }),
+  ),
+  config: z.object({
+    version: z.string(),
+    min_rows: counter,
+    min_fresh: counter,
+    min_f1: ratio,
+    min_recall: ratio,
+    max_fpr: ratio,
+    max_regression: ratio,
+    max_latency_ms: real,
+    max_rss_mb: real,
+  }),
+});
+export type TrainingPage = z.infer<typeof trainingPage>;
+const ack = z.literal(true);
+const learningAction = z.union([
+  z.object({ action: z.literal("queue") }).strict(),
+  z.object({ action: z.enum(["cancel", "retry"]), run: uuid }).strict(),
+  z
+    .object({
+      action: z.enum(["approve", "rollback"]),
+      version: pin,
+      generation: counter,
+      acknowledge: ack,
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal("configure"),
+      enabled: z.boolean(),
+      hours: counter.max(720),
+      acknowledge: ack,
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal("curate"),
+      incident: uuid,
+      enabled: z.boolean(),
+      acknowledge: ack,
+    })
+    .strict(),
+]);
+export type LearningAction = z.infer<typeof learningAction>;
+const learningPath = (workspace: number, model: Family) =>
+  workspaceApi(workspace) + "learning/" + family.parse(model) + "/";
+export const learningApi = {
+  async history(
+    workspace: number,
+    model: Family,
+    page: number,
+    history: number,
+    signal: AbortSignal,
+  ) {
+    const paging = z.number().int().min(1).max(10000);
+    const response = await request(
+      learningPath(workspace, model) +
+        "?page=" +
+        paging.parse(page) +
+        "&history_page=" +
+        paging.parse(history),
+      undefined,
+      signal,
+    );
+    return trainingPage
+      .refine(
+        (d) =>
+          d.family === model &&
+          d.workspace === workspace &&
+          d.results.every(
+            (r) =>
+              (!r.model ||
+                (r.model.card.family === model &&
+                  r.model.card.source === d.source)) &&
+              (!r.manifest ||
+                (r.manifest.family === model &&
+                  r.manifest.workspace === workspace &&
+                  r.manifest.source === d.source)),
+          ),
+      )
+      .parse(response);
+  },
+  async action(workspace: number, model: Family, data: LearningAction) {
+    const value = await request(
+      learningPath(workspace, model) + "actions/",
+      learningAction.parse(data),
+    );
+    if (data.action === "configure" || data.action === "curate")
+      return z.undefined().parse(value);
+    if (data.action === "approve" || data.action === "rollback")
+      return deployment
+        .refine(
+          (d) =>
+            d.action === data.action &&
+            d.generation === data.generation + 1 &&
+            (data.action === "approve" ? d.current : d.previous) ===
+              data.version,
+        )
+        .parse(value);
+    return z.object({ id: uuid, status: trainRun.shape.status }).parse(value);
+  },
+  async score(workspace: number, model: Family, incident?: string) {
+    const value = await request(
+      learningPath(workspace, model) + "score/",
+      incident === undefined ? {} : { incident: uuid.parse(incident) },
+    );
+    return z
+      .object({
+        version: pin,
+        score: real,
+        threshold: real,
+        probe: z.literal(incident === undefined),
+        features: z.literal("incident-window-v1"),
+      })
+      .parse(value);
+  },
+};

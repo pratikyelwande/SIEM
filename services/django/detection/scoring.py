@@ -33,13 +33,13 @@ def request_score(payload):
 
 
 def internal(operation, payload):
-    if operation not in {"score", "embed", "investigate"}:
+    if operation not in {"score", "embed", "investigate", "triage"}:
         raise ValueError("Unknown inference operation")
     token = os.getenv("SIEM_INFERENCE_TOKEN", "")
     if len(token) < 32 or not token.isascii() or any(c.isspace() for c in token):
         raise Unavailable("Missing internal credential")
     client = HTTPConnection(
-        "127.0.0.1", 8010, timeout=8 if operation == "score" else 130
+        "127.0.0.1", 8010, timeout=8 if operation in {"score", "triage"} else 130
     )
     try:
         client.request(

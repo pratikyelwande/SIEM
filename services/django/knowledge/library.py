@@ -45,11 +45,51 @@ def publish(workspace):
         or next(iter(mapping.values()))["mappings"] != definition["mappings"]
     ):
         raise Unavailable("Incompatible knowledge mapping")
+    from .models import Collection
+
     sections = catalog()
+    prior = Collection.objects.filter(workspace_id=workspace, encoder=ENCODER).first()
+    pins = {}
+    if prior and prior.pins:
+        # Only reuse immutable, scoped documents whose bytes still match their pin.
+        ids = [v for k, v in prior.pins.items() if k in sections]
+        if ids:
+            hits = complete_hits(
+                call(
+                    "POST",
+                    "/_search",
+                    {
+                        "size": len(ids),
+                        "timeout": "3s",
+                        "query": {
+                            "bool": {
+                                "filter": [
+                                    {"ids": {"values": ids}},
+                                    {"term": {"workspace_id": workspace}},
+                                ]
+                            }
+                        },
+                    },
+                    knowledge=True,
+                )
+            )
+            for hit in hits:
+                doc = hit["_source"]
+                key = doc["digest"]
+                if (
+                    key in sections
+                    and doc["workspace_id"] == workspace
+                    and doc["encoder"] == ENCODER
+                    and doc["text"] == sections[key]["text"]
+                    and digest(doc) == hit["_id"] == prior.pins.get(key)
+                ):
+                    pins[key] = hit["_id"]
+    sections = {key: section for key, section in sections.items() if key not in pins}
+    if not sections:
+        return pins
     result = internal("embed", {"texts": [s["text"] for s in sections.values()]})
     if result["encoder"] != ENCODER or len(result["vectors"]) != len(sections):
         raise Unavailable("Embedding contract mismatch")
-    pins = {}
     for (key, section), vector in zip(sections.items(), result["vectors"], strict=True):
         if len(vector) != 384 or not math.isclose(
             math.hypot(*vector), 1.0, abs_tol=0.001

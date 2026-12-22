@@ -6,6 +6,9 @@ import { useAppSelector } from "@/store/hooks";
 import {
   message,
   reviewApi,
+  learningApi,
+  families,
+  type Family,
   type IncidentDetail,
   type ReviewAction,
   type ScoreJob,
@@ -81,6 +84,119 @@ function Score({ job }: { job: ScoreJob }) {
   );
 }
 
+function Triage({ item, admin }: { item: IncidentDetail; admin: boolean }) {
+  const [model, setModel] = useState<Family>("logistic");
+  const [info, tell] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function action(choice: "score" | "curate" | "withdraw") {
+    if (
+      choice !== "score" &&
+      !window.confirm(
+        choice === "curate"
+          ? "Independently reviewed this incident and confirmed the entire window represents normal activity?"
+          : "Withdraw this window from future normal training data?",
+      )
+    )
+      return;
+    tell("");
+    setBusy(true);
+    try {
+      if (choice === "score") {
+        const r = await learningApi.score(item.workspace_id, model, item.id);
+        tell(
+          model +
+            " · Score " +
+            r.score.toPrecision(4) +
+            " · Threshold " +
+            r.threshold.toPrecision(4) +
+            " · " +
+            (r.score >= r.threshold
+              ? "Above or at threshold"
+              : "Below threshold") +
+            " · " +
+            r.version.slice(0, 12),
+        );
+      } else {
+        await learningApi.action(item.workspace_id, "autoencoder", {
+          action: "curate",
+          enabled: choice === "curate",
+          incident: item.id,
+          acknowledge: true,
+        });
+        tell(
+          choice === "curate"
+            ? "Normal window review recorded."
+            : "Normal window review withdrawn.",
+        );
+      }
+    } catch (e) {
+      tell(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <details className="space-y-3 text-sm">
+      <summary className="cursor-pointer text-teal-300">Model triage</summary>
+      <p>
+        Scores use the current alert window. They never set the incident
+        decision.{" "}
+        <Link className={link} to="/models">
+          Models and metrics
+        </Link>
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <select
+          className={field}
+          aria-label="Triage model"
+          disabled={busy}
+          value={model}
+          onChange={(e) => {
+            setModel(e.target.value as Family);
+            tell("");
+          }}
+        >
+          {families.map((f) => (
+            <option key={f}>{f}</option>
+          ))}
+        </select>
+        <Button
+          disabled={busy}
+          variant="outline"
+          onClick={() => void action("score")}
+        >
+          Score incident
+        </Button>
+      </div>
+      {admin && item.status === "resolved" && (
+        <>
+          <p>
+            Only reviewed false positives are eligible for the autoencoder.
+            Check the entire window independently.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              disabled={busy}
+              variant="outline"
+              onClick={() => void action("curate")}
+            >
+              Mark window normal
+            </Button>
+            <Button
+              disabled={busy}
+              variant="outline"
+              onClick={() => void action("withdraw")}
+            >
+              Withdraw normal review
+            </Button>
+          </div>
+        </>
+      )}
+      {info && <p role="status">{info}</p>}
+    </details>
+  );
+}
+
 function Actions({
   item,
   refresh,
@@ -120,6 +236,17 @@ function Actions({
   }
   return (
     <div className="space-y-4 border-y border-zinc-800 py-5">
+      {item.source !== "fixture" && (
+        <Triage
+          key={item.id}
+          item={item}
+          admin={
+            !!user?.memberships.some(
+              (m) => m.workspace_id === item.workspace_id && m.role === "admin",
+            )
+          }
+        />
+      )}
       {managed && (
         <div className="flex gap-3">
           {item.status === "open" ? (

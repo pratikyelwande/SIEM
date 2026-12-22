@@ -25,6 +25,7 @@ INSTALLED_APPS = [
     "network",
     "advisories",
     "knowledge",
+    "learning",
 ]
 DATABASES = {
     "default": {

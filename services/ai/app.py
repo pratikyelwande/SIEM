@@ -19,6 +19,8 @@ from ml.common import FEATURE_VERSION, prepare, signature
 
 from .contracts import Flow, Score, ScoreRequest
 from .investigation import Answer, investigate, run_private
+from .managed import Triage
+from .managed import predict as triage_predict
 from .retrieval import Embeddings, EmbedRequest, Question, embed
 
 LOG = logging.getLogger("siem.inference")
@@ -159,6 +161,10 @@ def create_app():
     async def analyst(payload: Question) -> Answer:
         return await run_private(app, investigate, payload)
 
+    @app.post("/v1/triage")
+    async def triage(payload: Triage):
+        return await bounded_score(triage_predict, payload)
+
     @app.post("/v1/score")
     async def score(payload: ScoreRequest) -> Score:
         loaded = app.state.loaded.get(payload.model_id)
@@ -172,13 +178,14 @@ def create_app():
             raise HTTPException(409, "Incompatible model or feature version")
         if (metadata["task"] == "flow") != isinstance(payload.sample, Flow):
             raise HTTPException(422, "Model and sample type differ")
+        return await bounded_score(infer, payload, metadata, model)
+
+    async def bounded_score(func, *args):
         slot = app.state.slot
         if slot.locked():
             raise HTTPException(503, "Scorer busy")
         await slot.acquire()
-        job = asyncio.get_running_loop().run_in_executor(
-            app.state.pool, infer, payload, metadata, model
-        )
+        job = asyncio.get_running_loop().run_in_executor(app.state.pool, func, *args)
         # Do not free capacity while timed-out native code is still running.
         job.add_done_callback(lambda _: slot.release())
         try:
@@ -186,9 +193,7 @@ def create_app():
         except TimeoutError as exc:
             raise HTTPException(504, "Scoring deadline exceeded") from exc
         except Exception as exc:
-            LOG.error(
-                "Inference failure for %s (%s)", payload.model_id, type(exc).__name__
-            )
+            LOG.error("Inference failure (%s)", type(exc).__name__)
             raise HTTPException(503, "Scoring failed") from exc
 
     return app

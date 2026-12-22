@@ -580,8 +580,84 @@ paths:
         '403': {description: Local approval required}
         '404': {description: Unknown request or cycle for this agent}
         '409': {description: State, interval, access or receipt conflict}
+  /workspaces/{workspace}/learning/{family}/:
+    parameters:
+      - {$ref: '#/components/parameters/Workspace'}
+      - {$ref: '#/components/parameters/LearningFamily'}
+    get:
+      description: Member history for a single family. Newest runs and releases first. Includes up to 25 recent checks against the pinned version.
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {name: history_page, in: query, schema: {type: integer, minimum: 1, maximum: 10000, default: 1}}
+      responses:
+        '200': {description: Scoped model registry and queue, content: {application/json: {schema: {$ref: '#/components/schemas/TrainingPage'}}}}
+        '400': {description: Invalid page}
+        '404': {description: Workspace or family unavailable}
+  /workspaces/{workspace}/learning/{family}/actions/:
+    parameters:
+      - {$ref: '#/components/parameters/Workspace'}
+      - {$ref: '#/components/parameters/LearningFamily'}
+    post:
+      security: [{session: [], csrf: []}]
+      description: Workspace administrator only. Zero hours means manual. Approval names the candidate. Rollback names the current version. Both require the current generation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LearningAction'}
+      responses:
+        '200': {description: Atomic version switch, content: {application/json: {schema: {$ref: '#/components/schemas/ModelDeployment'}}}}
+        '202':
+          description: Queued, retry or cancellation receipt
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, status]
+                properties:
+                  id: {type: string, format: uuid}
+                  status: {type: string, enum: [queued, running, cancelled]}
+        '204': {description: Configuration or normal-window review recorded}
+        '400': {description: Invalid action or missing acknowledgement}
+        '403': {description: Administrator or CSRF token required}
+        '404': {description: Inaccessible or unknown object}
+        '409': {description: Gate, authorization evidence, generation, job or inference conflict}
+  /workspaces/{workspace}/learning/{family}/score/:
+    parameters:
+      - {$ref: '#/components/parameters/Workspace'}
+      - {$ref: '#/components/parameters/LearningFamily'}
+    post:
+      security: [{session: [], csrf: []}]
+      description: Member scoring with the current pin. Empty object runs the fixed synthetic check. Only local models can score an incident within the workspace.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties: {incident: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Pinned incident triage result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, features, score, threshold, probe]
+                properties:
+                  version: {$ref: '#/components/schemas/LearningPin'}
+                  features: {type: string, enum: [incident-window-v1]}
+                  score: {type: number, minimum: 0}
+                  threshold: {type: number, minimum: 0}
+                  probe: {type: boolean}
+        '400': {description: Invalid sample}
+        '404': {description: Workspace, configured family or incident unavailable}
+        '409': {description: Missing approval or incompatible evidence}
+        '503': {description: Pinned model unavailable}
 components:
   parameters:
+    LearningFamily: {name: family, in: path, required: true, schema: {$ref: '#/components/schemas/TrainingFamily'}}
     Workspace: {name: workspace, in: path, required: true, schema: {type: integer, minimum: 1}}
     Page: {name: page, in: query, description: 25 rows per page, schema: {type: integer, minimum: 1, maximum: 10000, default: 1}}
     Id: {name: id, in: path, required: true, schema: {type: string, format: uuid}}
@@ -1263,3 +1339,197 @@ components:
             receipt: {type: string, format: uuid}
             number: {type: integer, minimum: 1, maximum: 3}
             result: {$ref: '#/components/schemas/LabReadings'}
+    TrainingFamily: {type: string, enum: [logistic, mlp, autoencoder, lstm, transformer]}
+    LearningPin: {type: string, pattern: '^[0-9a-f]{64}$'}
+    OptionalPin: {type: string, pattern: '^[0-9a-f]{64}$', nullable: true}
+    TrainingSource: {type: string, enum: [local, synthetic]}
+    LearningAction:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [action, enabled, hours, acknowledge]
+          properties:
+            action: {type: string, enum: [configure]}
+            enabled: {type: boolean}
+            hours: {type: integer, minimum: 0, maximum: 720}
+            acknowledge: {type: boolean, enum: [true]}
+        - type: object
+          additionalProperties: false
+          required: [action]
+          properties: {action: {type: string, enum: [queue]}}
+        - type: object
+          additionalProperties: false
+          required: [action, run]
+          properties:
+            action: {type: string, enum: [cancel, retry]}
+            run: {type: string, format: uuid}
+        - type: object
+          additionalProperties: false
+          required: [action, version, generation, acknowledge]
+          properties:
+            action: {type: string, enum: [approve, rollback]}
+            version: {$ref: '#/components/schemas/LearningPin'}
+            generation: {type: integer, minimum: 0}
+            acknowledge: {type: boolean, enum: [true]}
+        - type: object
+          additionalProperties: false
+          required: [action, incident, enabled, acknowledge]
+          properties:
+            action: {type: string, enum: [curate]}
+            incident: {type: string, format: uuid}
+            enabled: {type: boolean}
+            acknowledge: {type: boolean, enum: [true]}
+    ModelDeployment:
+      type: object
+      required: [action, actor, at, generation, previous, current]
+      properties:
+        action: {type: string, enum: [approve, rollback]}
+        actor: {type: integer}
+        at: {type: string, format: date-time}
+        generation: {type: integer}
+        previous: {$ref: '#/components/schemas/OptionalPin'}
+        current: {$ref: '#/components/schemas/OptionalPin'}
+    TrainingPage:
+      type: object
+      required: [workspace, family, admin, source, enabled, hours, due, generation, active, latest, deployments, deployment_count, checks, config, count, results]
+      properties:
+        workspace: {type: integer, minimum: 1}
+        family: {$ref: '#/components/schemas/TrainingFamily'}
+        admin: {type: boolean}
+        source: {$ref: '#/components/schemas/TrainingSource'}
+        enabled: {type: boolean}
+        hours: {type: integer, minimum: 0, maximum: 720}
+        due: {type: string, format: date-time, nullable: true}
+        generation: {type: integer, minimum: 0}
+        active: {$ref: '#/components/schemas/OptionalPin'}
+        latest: {$ref: '#/components/schemas/OptionalPin'}
+        deployments: {type: array, maxItems: 25, items: {$ref: '#/components/schemas/ModelDeployment'}}
+        deployment_count: {type: integer}
+        checks:
+          type: array
+          maxItems: 25
+          items:
+            type: object
+            required: [at, score, latency_ms, probe]
+            properties:
+              probe: {type: boolean, description: True only for a fixed synthetic check}
+              at: {type: string, format: date-time}
+              score: {type: number, nullable: true}
+              latency_ms: {type: number}
+        config: {$ref: '#/components/schemas/TrainingConfig'}
+        count: {type: integer}
+        results: {type: array, maxItems: 25, items: {$ref: '#/components/schemas/TrainingRun'}}
+    TrainingConfig:
+      type: object
+      required: [version, seed, epochs, min_rows, min_fresh, min_class, min_normal, min_f1, min_recall, max_fpr, max_regression, max_latency_ms, max_rss_mb, drift_threshold, seconds, quota_mb]
+      properties:
+        version: {type: string}
+      additionalProperties: {type: number}
+    TrainingRun:
+      type: object
+      required: [id, created, started, finished, status, reason, attempts, cancel_requested, generation, scheduled, drift, snapshot, manifest, model]
+      properties:
+        id: {type: string, format: uuid}
+        created: {type: string, format: date-time}
+        started: {type: string, format: date-time, nullable: true}
+        finished: {type: string, format: date-time, nullable: true}
+        status: {type: string, enum: [queued, running, completed, failed, skipped, cancelled]}
+        reason: {type: string}
+        attempts: {type: integer, minimum: 0, maximum: 3}
+        cancel_requested: {type: boolean}
+        generation: {type: integer}
+        scheduled: {type: boolean}
+        snapshot: {$ref: '#/components/schemas/OptionalPin'}
+        drift:
+          type: object
+          nullable: true
+          required: [status, shift, threshold, features, fresh, eligible, excluded]
+          properties:
+            status: {type: string, enum: [stable, shift, insufficient]}
+            shift: {type: number, nullable: true}
+            threshold: {type: number}
+            features: {type: array, maxItems: 3, items: {type: number}}
+            fresh: {type: integer}
+            eligible: {type: integer}
+            excluded: {type: object, additionalProperties: {type: integer}}
+        manifest:
+          type: object
+          nullable: true
+          required: [workspace, family, source, rows, features, labels, split, config, license, provenance, splits]
+          properties:
+            workspace: {type: integer}
+            family: {$ref: '#/components/schemas/TrainingFamily'}
+            source: {$ref: '#/components/schemas/TrainingSource'}
+            rows: {type: integer, maximum: 2000}
+            features: {type: string}
+            labels: {type: string}
+            split: {type: string}
+            config: {$ref: '#/components/schemas/TrainingConfig'}
+            license: {type: string}
+            provenance: {type: string}
+            splits:
+              type: object
+              required: [train, tune, holdout, fresh]
+              additionalProperties:
+                type: object
+                required: [digest, n, positive, hosts, start, end]
+                properties:
+                  digest: {$ref: '#/components/schemas/LearningPin'}
+                  n: {type: integer}
+                  positive: {type: integer}
+                  hosts: {type: integer}
+                  start: {type: integer, description: UTC seconds}
+                  end: {type: integer, description: UTC seconds}
+        model:
+          type: object
+          nullable: true
+          required: [version, verdict, card, candidate, champion, compared, reasons]
+          properties:
+            version: {$ref: '#/components/schemas/LearningPin'}
+            verdict: {type: string, enum: [passed, rejected]}
+            card:
+              type: object
+              required: [family, features, source, objective, torch, sklearn, loss, fit_rows, threshold, probe, peak_mb, cpu_seconds, seconds, seed]
+              properties:
+                family: {$ref: '#/components/schemas/TrainingFamily'}
+                source: {$ref: '#/components/schemas/TrainingSource'}
+                features: {type: string}
+                objective: {type: string}
+                torch: {type: string}
+                sklearn: {type: string}
+                loss: {type: array, minItems: 1, items: {type: number}}
+              additionalProperties: {type: number}
+            compared: {type: string}
+            reasons: {type: array, items: {type: string}}
+            candidate: {$ref: '#/components/schemas/EvaluationPair'}
+            champion:
+              oneOf:
+                - {$ref: '#/components/schemas/EvaluationPair'}
+                - {type: object, nullable: true, enum: [null]}
+    EvaluationPair:
+      type: object
+      required: [holdout, fresh]
+      properties:
+        holdout: {$ref: '#/components/schemas/TrainingMetrics'}
+        fresh: {$ref: '#/components/schemas/TrainingMetrics'}
+    ClassMetrics:
+      type: object
+      required: [precision, recall, f1, support]
+      properties:
+        precision: {type: number}
+        recall: {type: number}
+        f1: {type: number}
+        support: {type: integer}
+    TrainingMetrics:
+      type: object
+      required: [macro_f1, majority_f1, average_precision, n, recall, fpr, false_alerts, p95_ms, confirmed, false_positive, hosts]
+      properties:
+        confirmed: {$ref: '#/components/schemas/ClassMetrics'}
+        false_positive: {$ref: '#/components/schemas/ClassMetrics'}
+        hosts:
+          type: object
+          additionalProperties:
+            type: object
+            required: [n, macro_f1, false_per_observed_day]
+            additionalProperties: {type: number}
+      additionalProperties: {type: number}

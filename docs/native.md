@@ -198,3 +198,7 @@ Health samples persist until a local operator applies retention. Preview with `p
 Apply the network migration with the usual development database settings. Follow the [lab guide](lab.md) for the simulation, local approval, evidence and recovery steps. Open **Agents → Lab tests** for the enrolled machine. A simulation needs only the existing Django and agent dependencies. No router, extra server, network privileges, cloud account or model is required.
 
 The optional browser replay uses disposable local stores and an in-memory simulation. In the [smoke test](#repeatable-smoke-test) setup run `SIEM_DISPOSABLE_TEST=yes SIEM_HEALTH_TEST=yes SIEM_LAB_TEST=yes python scripts/smoke_replay.py`. Use a separate invocation for the Phase 8 network replay because each finishes with a restricted account.
+
+## Phase 10 · Managed training
+
+Follow the [managed training guide](learning.md) for PostgreSQL migration, the private artifact directory, the CPU worker, simulation and release recovery. Use **Models** to manage one workspace and family at a time. Training starts disabled. The worker runs outside the web server. A passing candidate still needs explicit admin approval.

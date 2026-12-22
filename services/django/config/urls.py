@@ -8,6 +8,7 @@ from knowledge.views import investigations
 from telemetry import views as telemetry
 
 routes = [
+    path("workspaces/<int:workspace>/learning/<str:family>/", include("learning.urls")),
     path("agents/<uuid:pk>/health/", health.history),
     path("agents/<uuid:pk>/health/samples/", health.receive),
     path("workspaces/<int:workspace>/advisories/", advisory.catalog),
