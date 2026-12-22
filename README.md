@@ -37,5 +37,6 @@ npm install
 
 in both `frontend` and `backend` directories.
 
+## License
 
-
+The project's original code is licensed under the [MIT License](LICENSE). Third-party dependencies and datasets remain subject to their own terms. See the [research data card](docs/ml/data-card.md) for dataset attribution and use restrictions.
