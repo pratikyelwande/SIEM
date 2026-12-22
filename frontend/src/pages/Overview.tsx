@@ -1,4 +1,5 @@
 import "./overview.css";
+import { get, findings } from "@/lib/visibility";
 import Identity from "./Identity";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -282,6 +283,20 @@ function Scoring({ data }: { data: OverviewData }) {
   );
 }
 
+function ServiceTotal({ ws }: { ws: number }) {
+  const { data, error } = useQuery({
+    queryKey: ["service-alerts", ws],
+    queryFn: ({ signal }) => get(ws, "findings/", findings, signal),
+    retry: false,
+    refetchInterval: 60000,
+  });
+  return (
+    <Link className="action" to={"/network?view=findings&workspace=" + ws}>
+      Service alerts ·{" "}
+      {error ? "Unavailable" : data ? data.count + " all time" : "Loading"}
+    </Link>
+  );
+}
 function Snapshot({ data }: { data: OverviewData }) {
   const total = (key: "events" | "fixtures" | "alerts") =>
     data.series.reduce((n, b) => n + b[key], 0);
@@ -340,6 +355,7 @@ function Snapshot({ data }: { data: OverviewData }) {
       <section className="surface recent">
         <div className="panel-title">
           <h2>Recent alerts</h2>
+          <ServiceTotal ws={data.workspace} />
           <Link className="action" to="/alerts">
             View all alerts <ArrowRight size={14} />
           </Link>

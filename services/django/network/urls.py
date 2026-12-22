@@ -3,6 +3,8 @@ from django.urls import path
 from . import changes, ingest, planning, reports, topology, views
 
 urlpatterns = [
+    path("workspaces/<int:workspace>/findings/", reports.findings),
+    path("workspaces/<int:workspace>/findings/<uuid:pk>/", reports.finding),
     path("workspaces/<int:workspace>/windows/", planning.windows),
     path("workspaces/<int:workspace>/schedules/", planning.schedules),
     path("workspaces/<int:workspace>/schedules/<uuid:pk>/cancel/", planning.cancel),

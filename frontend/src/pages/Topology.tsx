@@ -56,6 +56,11 @@ export default function Topology({ ws }: { ws: number }) {
                   </strong>
                 ))}
               </div>
+              {a.counts["newly open"] > 0 && (
+                <Link to={path + "&view=findings&report=" + a.report}>
+                  Open service alerts
+                </Link>
+              )}
               {a.changes.map((r, i) => (
                 <div key={i}>
                   {r.protocol.toUpperCase()} {r.port ?? "masked"} ·{" "}

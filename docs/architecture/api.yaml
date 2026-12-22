@@ -862,6 +862,33 @@ paths:
       responses:
         '200': {description: Fixed plan or local decision receipt}
         '403': {description: Approval or owner access invalid}
+  /network/workspaces/{workspace}/findings/:
+    parameters: [{$ref: '#/components/parameters/Workspace'}]
+    get:
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {name: report, in: query, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Paged service-open-v1 findings with role-scoped observations and report pairs}
+  /network/workspaces/{workspace}/findings/{id}/:
+    parameters: [{$ref: '#/components/parameters/Workspace'}, {$ref: '#/components/parameters/Id'}]
+    get:
+      responses:
+        '200':
+          description: Verified explicit closed to open transition on one asset and protocol
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, rule, created, asset, fixture, target, protocol, port, service, before, after]
+                properties:
+                  id: {type: string, format: uuid}
+                  asset: {type: string, format: uuid}
+                  port: {type: integer, nullable: true}
+                  before: {type: object, required: [id, asset, imported, reported, source, count]}
+                  after: {type: object, required: [id, asset, imported, reported, source, count]}
+        '404': {description: Unavailable finding}
+        '503': {description: Missing evidence}
 components:
   parameters:
     LearningFamily: {name: family, in: path, required: true, schema: {$ref: '#/components/schemas/TrainingFamily'}}

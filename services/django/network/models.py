@@ -290,3 +290,25 @@ class Occurrence(models.Model):
                 fields=["schedule", "due"], name="single_scheduled_occurrence"
             )
         ]
+
+
+class ServiceFinding(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid4)
+    before = models.ForeignKey(
+        ServiceReport, related_name="prior_findings", on_delete=models.PROTECT
+    )
+    after = models.ForeignKey(
+        ServiceReport, related_name="findings", on_delete=models.PROTECT
+    )
+    protocol = models.CharField(max_length=4)
+    port = models.PositiveIntegerField()
+    created = models.DateTimeField(auto_now_add=True)
+    rule = models.CharField(max_length=32, default="service-open-v1")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["after", "protocol", "port"], name="one_service_transition"
+            )
+        ]
+        ordering = ["-created", "id"]

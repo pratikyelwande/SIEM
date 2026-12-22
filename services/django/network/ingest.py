@@ -152,7 +152,7 @@ def observe(request):
             last=delivery,
             event_ids=[str(previous.delivery.event_id), key],
             observed=observed,
-            version="network-rule-v1",
+            version="network-rule-v2",
             feature_version="identity-v1",
         )
     record_session(snapshot, data)

@@ -90,3 +90,42 @@ class Inventory(TestCase):
             self.browser.get(self.path + key + "/").json()["results"][0]["change"],
             "inconclusive",
         )
+
+    def test_service_evidence_and_late_arrival(self):
+        self.upload(sample(True))
+        path = self.url + "findings/"
+        self.assertEqual(self.browser.get(path).json()["count"], 0)
+        self.upload(sample())
+        self.upload(sample(True))
+        page = self.browser.get(path).json()
+        self.assertEqual(page["count"], 1)
+        url = path + page["results"][0]["id"] + "/"
+        row = self.browser.get(url).json()
+        self.assertEqual((row["port"], row["service"]), (80, "http"))
+        self.assertNotEqual(row["before"]["id"], row["after"]["id"])
+        self.member.role = "analyst"
+        self.member.save()
+        limited = self.browser.get(url).json()
+        self.assertEqual(
+            (limited["target"], limited["port"], limited["service"]),
+            ("masked", None, "http"),
+        )
+        self.assertEqual(
+            self.browser.get(url.replace(f"/{self.ws}/", "/9999/")).status_code, 404
+        )
+
+    def test_cleanup_protects_report_pair(self):
+        from datetime import timedelta
+
+        from django.core.management import call_command
+        from django.utils import timezone
+
+        self.upload(sample().replace(b"1735725600", b"1735725500"))
+        self.upload(sample())
+        self.upload(sample(True))
+        ServiceReport.objects.update(imported=timezone.now() - timedelta(days=7))
+        call_command("prune_network", workspace_id=self.ws, days=2)
+        self.assertEqual(ServiceReport.objects.count(), 3)
+        call_command("prune_network", workspace_id=self.ws, days=2, apply=True)
+        self.assertEqual(ServiceReport.objects.count(), 2)
+        self.assertEqual(self.browser.get(self.url + "findings/").json()["count"], 1)

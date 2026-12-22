@@ -65,11 +65,18 @@ def internal(operation, payload):
 def score(job, records):
     if job.stream.detector == IDENTITY:
         change = job.last.identitysnapshot.change
+        fields = change.fields
+        if job.version == "network-rule-v2":
+            matched = {"ip": "addresses", "mac": "mac"}
+            planned = {matched[w.kind] for w in change.windows.all()}
+            fields = [f for f in fields if f not in planned]
         return Result(
-            len(change.fields),
+            len(fields),
             1,
             "changed_fields",
-            f"Network change ({change.status}) · " + ", ".join(change.fields),
+            f"Network change ({change.status}) · " + ", ".join(fields)
+            if fields
+            else "Matches a planned window",
         )
     if job.stream.detector == RULE:
         return Result(

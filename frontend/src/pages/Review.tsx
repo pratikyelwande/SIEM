@@ -337,6 +337,7 @@ function Severity({ value }: { value: string }) {
 
 export default function Review({ screen }: { screen: Screen }) {
   const { id } = useParams();
+  const scopes = useAppSelector((s) => s.auth.user?.memberships) ?? [];
   const [query, setQuery] = useSearchParams();
   const page = Number(query.get("page") || 1);
   const state = query.get("state") || "";
@@ -387,6 +388,19 @@ export default function Review({ screen }: { screen: Screen }) {
           Refresh
         </Button>
       </div>
+      {screen === "alerts" && !id && (
+        <div className="flex gap-4 flex-wrap">
+          {scopes.map((m) => (
+            <Link
+              key={m.workspace_id}
+              className={link}
+              to={"/network?view=findings&workspace=" + m.workspace_id}
+            >
+              Service alerts · {m.name}
+            </Link>
+          ))}
+        </div>
+      )}
       {id && (
         <Link className={link} to={"/" + screen}>
           All {screen}

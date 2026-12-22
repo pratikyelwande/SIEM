@@ -20,7 +20,7 @@ from rest_framework.parsers import BaseParser
 from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 
-from .models import LabAsset, ServiceReport
+from .models import LabAsset, ServiceFinding, ServiceReport
 
 STATES = (
     "open",
@@ -288,6 +288,8 @@ def upload(request, workspace):
             "import.duplicate" if prior else "import.accepted",
             report.pk,
         )
+        if not prior:
+            detect(report)
         results.append(dict(id=report.pk, asset=asset.pk, duplicate=bool(prior)))
     return Response(
         {"reports": results},
@@ -395,3 +397,98 @@ def detail(request, workspace, pk):
             results=rows[start : start + 25],
         )
     )
+
+
+def detect(report):
+    """Asset locked by the import. Check both neighbors on late arrival."""
+    rows = report.asset.reports
+    earlier = rows.filter(reported__lt=report.reported).first()
+    later = rows.filter(reported__gt=report.reported).order_by("reported").first()
+    for a, b in ((earlier, report), (report, later)):
+        if not a or not b:
+            continue
+        existing = set(b.findings.values_list("protocol", "port"))
+        findings = [
+            ServiceFinding(before=a, after=b, protocol=r["protocol"], port=r["port"])
+            for r in compare(a, b)
+            if r["change"] == "newly open"
+            and (r["protocol"], r["port"]) not in existing
+        ]
+        ServiceFinding.objects.bulk_create(findings, batch_size=250)
+        Audit.objects.bulk_create(
+            [
+                Audit(
+                    workspace_id=report.asset.workspace_id,
+                    target=str(f.pk),
+                    action="network.service.open",
+                )
+                for f in findings
+            ],
+            batch_size=250,
+        )
+
+
+def scoped_findings(workspace):
+    return ServiceFinding.objects.filter(
+        after__asset__workspace_id=workspace, before__asset__workspace_id=workspace
+    ).select_related("after__asset", "before")
+
+
+def evidence(f, admin):
+    if f.before.asset_id != f.after.asset_id or f.before.reported >= f.after.reported:
+        return None
+
+    def observation_at(report):
+        return next(
+            (
+                r
+                for r in report.ports
+                if (r["port"], r["protocol"]) == (f.port, f.protocol)
+            ),
+            {},
+        )
+
+    prior = observation_at(f.before)
+    current = observation_at(f.after)
+    if prior.get("state") != "closed" or current.get("state") != "open":
+        return None
+    asset = f.after.asset
+    return dict(
+        id=f.id,
+        rule=f.rule,
+        created=f.created,
+        asset=asset.id,
+        fixture=asset.fixture,
+        target=masked_target(asset, admin),
+        protocol=f.protocol,
+        port=f.port if admin else None,
+        service=safe_service(current["service"], admin),
+        before=summary(f.before),
+        after=summary(f.after),
+    )
+
+
+def masked_target(asset, admin):
+    return asset.target if admin else "masked"
+
+
+@never_cache
+@api_view(["GET"])
+def findings(request, workspace):
+    admin = membership(request, workspace)
+    rows = scoped_findings(workspace)
+    if "report" in request.query_params:
+        report = serializers.UUIDField().run_validation(request.query_params["report"])
+        rows = rows.filter(after_id=report)
+    return Response(page_data(request, rows, lambda r: evidence(r, admin)))
+
+
+@never_cache
+@api_view(["GET"])
+def finding(request, workspace, pk):
+    admin = membership(request, workspace)
+    record = get_object_or_404(scoped_findings(workspace), pk=pk)
+    data = evidence(record, admin)
+    if data is None:
+        return Response({"detail": "Evidence unavailable."}, status=503)
+    return Response(data)

@@ -152,3 +152,24 @@ export const scheduled = z.object({
     )
     .max(24),
 });
+export const finding = z
+  .object({
+    id,
+    rule: z.string(),
+    created: time,
+    asset: id,
+    fixture: z.boolean(),
+    target: z.string(),
+    protocol: z.string(),
+    port: number.nullable(),
+    service: z.string().nullable(),
+    before: report,
+    after: report,
+  })
+  .refine(
+    (r) =>
+      r.before.asset === r.asset &&
+      r.after.asset === r.asset &&
+      r.before.id !== r.after.id,
+  );
+export const findings = page(finding);

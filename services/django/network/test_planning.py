@@ -140,6 +140,8 @@ class Planning(TestCase):
             )
             self.assertEqual(tests.NetworkTests.send(self, data).status_code, 202)
             self.i.refresh_from_db()
+            self.assertTrue(tests.score())
+            self.assertEqual(tests.Incident.objects.count(), 1 - count)
             change = self.i.current.change
             self.assertEqual(change.windows.count(), count)
             self.assertIsNone(change.actor)

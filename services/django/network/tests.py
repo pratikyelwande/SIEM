@@ -261,6 +261,8 @@ class NetworkTests(TestCase):
     @patch("network.search.call")
     def test_retry_index_and_correlate(self, search, index):
         self.pair()
+        # Simulate an outstanding job from before the Phase 12 upgrade.
+        ScoreJob.objects.update(version="network-rule-v1")
         self.assertEqual(score(), "waiting")
         search.side_effect = [
             Unavailable("offline"),

@@ -1,6 +1,7 @@
 import { Link, useSearchParams } from "react-router-dom";
 import { useAppSelector } from "@/store/hooks";
 import Topology from "./Topology";
+import Findings from "./Findings";
 import Planning from "./Planning";
 import Services from "./Services";
 import "./visibility.css";
@@ -12,6 +13,7 @@ const tabs = {
   route: "Route hops",
   capture: "Flow history",
   map: "Network map",
+  findings: "Service alerts",
   assets: "Asset approvals",
 };
 export default function NetworkTabs({
@@ -68,6 +70,8 @@ export default function NetworkTabs({
         children
       ) : view === "route" || view === "capture" ? (
         runs(view, ws)
+      ) : view === "findings" ? (
+        <Findings ws={ws} key={ws} />
       ) : view === "map" ? (
         <Topology key={ws} ws={ws} />
       ) : view === "planning" ? (
