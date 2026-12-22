@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="768" height="768" viewBox="0 0 192 192" role="img" aria-labelledby="title desc">
+  <title id="title">SIEM 3.0</title>
+  <desc id="desc">A navy shield with three teal telemetry signals converging into a detection diamond.</desc>
+  <path d="M47 30h98l18 18v53c0 22-12 41-33 55l-34 22-34-22c-21-14-33-33-33-55V48z" fill="#101D33" stroke="#16D8CC" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M57 76h16l17 18m45-18h-16l-17 18m-6 43v-25" fill="none" stroke="#16D8CC" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="57" cy="76" r="6" fill="#16D8CC"/>
+  <circle cx="135" cy="76" r="6" fill="#16D8CC"/>
+  <path d="m96 82 18 18-18 18-18-18z" fill="#D2FFFA" stroke="#101D33" stroke-width="3" stroke-linejoin="round"/>
+</svg>
