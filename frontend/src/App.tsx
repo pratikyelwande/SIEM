@@ -4,6 +4,7 @@ import { useAppDispatch } from "@/store/hooks";
 import { loginSuccess, logout } from "@/store/slices/authSlice";
 import { api, ApiError } from "@/lib/api";
 import Auth from "./pages/Auth";
+import Lab from "./pages/Lab";
 import HostHealth from "./pages/HostHealth";
 import Agents from "./pages/Agents";
 import Analyst from "./pages/Analyst";
@@ -59,6 +60,7 @@ export default function App() {
         </Route>
         <Route element={<PrivateRoute />}>
           <Route element={<AppLayout />}>
+            <Route path="/agents/:id/lab" element={<Lab />} />
             <Route path="/agents/:id/health" element={<HostHealth />} />
             <Route path="/agents" element={<Agents />} />
             <Route path="/events" element={<Events />} />

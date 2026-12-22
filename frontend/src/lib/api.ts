@@ -397,6 +397,7 @@ const snapshot = z.object({
   id: uuid,
   observed: when,
   state: z.string(),
+  ipv4_mode: z.enum(["static", "dhcp", "disabled", "unknown"]),
   mac: z.string().nullable(),
   permanent_mac: z.string().nullable(),
   addresses: z.array(
@@ -703,3 +704,109 @@ export async function hostHealth(
     ),
   );
 }
+
+const testSetting = z
+  .object({
+    address: z.string(),
+    mac: z.string(),
+    mode: z.literal("static"),
+  })
+  .nullable();
+const testOptions = z.object({
+  backend: z.enum(["simulator", "namespace"]),
+  cycles: z.number().int().min(1).max(3),
+  interval_seconds: z.number().int().min(5).max(30),
+  request_id: uuid,
+});
+const labProposal = testOptions
+  .extend({ acknowledge: z.literal(true) })
+  .strict();
+const labChange = testOptions.extend({
+  agent_id: uuid,
+  interface: z.literal("siemlab0"),
+  profile: z.literal("isolated-static-v1"),
+  original: testSetting,
+  proposed: testSetting,
+  status: z.enum([
+    "requested",
+    "approved",
+    "running",
+    "cancel_requested",
+    "cancelled",
+    "expired",
+    "failed",
+    "restore_required",
+    "restored",
+  ]),
+  created: when,
+  expires: when,
+  approved: when.nullable(),
+  finished: when.nullable(),
+  cancelled: when.nullable(),
+  requester: counter.nullable(),
+  operator: z.string(),
+  cancelled_by: counter.nullable(),
+  runs: z
+    .array(
+      z.object({
+        number: z.number().int().min(1).max(3),
+        started: when,
+        finished: when.nullable(),
+        status: z.enum(["running", "restored", "failed", "restore_required"]),
+        rollback: z.enum(["pending", "verified", "not_started", "unverified"]),
+        result: z
+          .object({
+            before: testSetting,
+            observed: testSetting,
+            after: testSetting,
+            error: z.enum([
+              "",
+              "preflight",
+              "verification",
+              "interrupted",
+              "restore",
+              "timeout",
+            ]),
+            elapsed_ms: counter.max(60000),
+          })
+          .nullable(),
+      }),
+    )
+    .max(3),
+});
+export type LabChange = z.infer<typeof labChange>;
+const labPath = (id: string) =>
+  "network/agents/" + uuid.parse(id) + "/changes/";
+export const labApi = {
+  async list(id: string, page: number, signal: AbortSignal) {
+    return pageOf(labChange.refine((row) => row.agent_id === id))
+      .extend({
+        name: z.string(),
+        admin: z.boolean(),
+        active: z.boolean(),
+        original: testSetting,
+        proposed: testSetting,
+      })
+      .parse(
+        await request(
+          labPath(id) + "?page=" + z.number().int().positive().parse(page),
+          undefined,
+          signal,
+        ),
+      );
+  },
+  async propose(id: string, data: z.infer<typeof labProposal>) {
+    return labChange
+      .refine(
+        (row) => row.agent_id === id && row.request_id === data.request_id,
+      )
+      .parse(await request(labPath(id), labProposal.parse(data)));
+  },
+  async cancel(id: string, key: string) {
+    return labChange
+      .refine((row) => row.agent_id === id && row.request_id === key)
+      .parse(
+        await request("network/changes/" + uuid.parse(key) + "/cancel/", {}),
+      );
+  },
+};

@@ -125,3 +125,70 @@ class RouteHop(models.Model):
             models.UniqueConstraint(fields=["route", "ttl"], name="unique_run_hop")
         ]
         ordering = ["ttl"]
+
+
+class NetworkChangeRequest(models.Model):
+    id = models.UUIDField(primary_key=True)
+    agent = models.ForeignKey("agents.Agent", on_delete=models.PROTECT)
+    requester = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created = models.DateTimeField(auto_now_add=True)
+    expires = models.DateTimeField()
+    approved = models.DateTimeField(null=True)
+    operator = models.CharField(max_length=32, blank=True)
+    approval_id = models.UUIDField(null=True)
+    finished = models.DateTimeField(null=True)
+    cancelled = models.DateTimeField(null=True)
+    cancelled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="+"
+    )
+    backend = models.CharField(max_length=16)
+    interface = models.CharField(max_length=16)
+    profile = models.CharField(max_length=40)
+    cycles = models.PositiveSmallIntegerField()
+    interval_seconds = models.PositiveSmallIntegerField()
+    original = models.JSONField()
+    proposed = models.JSONField()
+    status = models.CharField(max_length=24, default="requested")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["agent", "interface"],
+                condition=models.Q(
+                    status__in=[
+                        "requested",
+                        "approved",
+                        "running",
+                        "cancel_requested",
+                        "restore_required",
+                    ]
+                ),
+                name="one_lab_test_per_interface",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    cycles__range=(1, 3), interval_seconds__range=(5, 30)
+                ),
+                name="finite_lab_cycles",
+            ),
+        ]
+        indexes = [models.Index(fields=["agent", "-created"])]
+
+
+class NetworkChangeRun(models.Model):
+    request = models.ForeignKey(
+        NetworkChangeRequest, on_delete=models.PROTECT, related_name="runs"
+    )
+    number = models.PositiveSmallIntegerField()
+    receipt = models.UUIDField(unique=True)
+    started = models.DateTimeField(auto_now_add=True)
+    finished = models.DateTimeField(null=True)
+    result = models.JSONField(null=True)
+    status = models.CharField(max_length=24, default="running")
+    rollback = models.CharField(max_length=20, default="pending")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["request", "number"], name="one_lab_cycle")
+        ]
+        ordering = ["number"]

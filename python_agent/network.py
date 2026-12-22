@@ -14,7 +14,7 @@ import time
 from datetime import UTC, datetime, timedelta
 from ipaddress import ip_interface
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from .collector import get, open_state, put
 from .network_schema import (
@@ -81,6 +81,33 @@ def output(argv, limit=65536):
                 proc.kill()
 
 
+def ipv4_mode(name):
+    """Read only the active NetworkManager profile method. Never infer from an address."""
+    check(re.fullmatch(NAME, name))
+    try:
+        ref = output(
+            ["/usr/bin/nmcli", "-g", "GENERAL.CON-UUID", "device", "show", name], 128
+        ).strip()
+        profile = str(UUID(ref))
+        method = output(
+            [
+                "/usr/bin/nmcli",
+                "-g",
+                "ipv4.method",
+                "connection",
+                "show",
+                "uuid",
+                profile,
+            ],
+            64,
+        ).strip()
+        return {"manual": "static", "auto": "dhcp", "disabled": "disabled"}.get(
+            method, "unknown"
+        )
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return "unknown"
+
+
 def inventory(name):
     check(re.fullmatch(NAME, name))
 
@@ -109,6 +136,7 @@ def inventory(name):
     }
     return dict(
         state=link.get("operstate", "UNKNOWN").lower(),
+        ipv4_mode=ipv4_mode(name),
         mac=mac("address"),
         permanent_mac=mac("permaddr"),
         addresses=sorted(addresses),

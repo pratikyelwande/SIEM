@@ -67,6 +67,15 @@ class NetworkTests(TestCase):
             format="json",
         )
 
+    def test_profile_observation_backward_compatible(self):
+        self.first["identity"]["ipv4_mode"] = "invalid"
+        self.assertEqual(self.send(self.first).status_code, 400)
+        self.first["identity"]["ipv4_mode"] = "dhcp"
+        self.pair()
+        row = self.browser.get(BASE + "interfaces/").json()["results"][0]
+        self.assertEqual(row["original"]["ipv4_mode"], "dhcp")
+        self.assertEqual(row["current"]["ipv4_mode"], "unknown")
+
     def pair(self):
         for data in (self.first, self.change):
             self.assertEqual(self.send(data).status_code, 202)

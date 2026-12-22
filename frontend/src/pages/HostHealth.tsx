@@ -176,6 +176,9 @@ export default function HostHealth() {
         <Link to={"/events?agent_id=" + id} className={link}>
           Host events
         </Link>
+        <Link className={link} to={"/agents/" + id + "/lab"}>
+          Lab tests
+        </Link>
         <Link to={"/network?agent_id=" + id} className={link}>
           Interfaces
         </Link>

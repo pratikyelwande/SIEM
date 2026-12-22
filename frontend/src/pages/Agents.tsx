@@ -210,6 +210,12 @@ export default function Agents() {
                           >
                             View health
                           </Link>
+                          <Link
+                            className="block text-teal-300 hover:underline"
+                            to={"/agents/" + agent.id + "/lab"}
+                          >
+                            Lab tests
+                          </Link>
                           <div className="text-zinc-400 font-mono text-xs">
                             {agent.id}
                           </div>

@@ -12,6 +12,7 @@ from python_agent.network import (
     egress,
     flush,
     inventory,
+    ipv4_mode,
     output,
     prepare,
 )
@@ -43,6 +44,7 @@ class NetworkAgentTests(unittest.TestCase):
             ),
             '[{"gateway":"10.0.0.254"}]',
             "[]",
+            FileNotFoundError(),
         ]
         data = inventory("lab0")
         self.assertEqual(data["state"], "up")
@@ -50,7 +52,21 @@ class NetworkAgentTests(unittest.TestCase):
         self.assertIsNone(data["permanent_mac"])
         with self.assertRaises(ValueError):
             inventory("-bad")
-        self.assertEqual(run.call_count, 3)
+        self.assertEqual(run.call_count, 4)
+        self.assertEqual(data["ipv4_mode"], "unknown")
+
+    @patch("python_agent.network.output")
+    def test_only_known_active_profile_methods(self, run):
+        for method, expected in (
+            ("auto", "dhcp"),
+            ("manual", "static"),
+            ("shared", "unknown"),
+            ("disabled", "disabled"),
+        ):
+            run.side_effect = ["46de11df-8c4a-4fdc-9ada-018716186235", method]
+            self.assertEqual(ipv4_mode("lab0"), expected)
+        run.side_effect = ["not-a-uuid"]
+        self.assertEqual(ipv4_mode("lab0"), "unknown")
 
     def test_excess_output_is_rejected(self):
         with self.assertRaises(ValueError):

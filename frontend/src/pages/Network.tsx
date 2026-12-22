@@ -100,6 +100,12 @@ function values(item: Snapshot) {
   return {
     Observed: date(item.observed),
     Link: item.state,
+    "IPv4 profile": {
+      static: "Static",
+      dhcp: "Automatic (DHCP)",
+      disabled: "Disabled",
+      unknown: "Unknown",
+    }[item.ipv4_mode],
     MAC: item.mac ?? "Unknown",
     "Hardware MAC": item.permanent_mac
       ? item.permanent_mac + " · Linux permaddr"
@@ -535,6 +541,9 @@ function Inventory({ refresh }: { refresh: () => void }) {
               </select>
               <span className={dim}>Workspace {item.workspace_id}</span>
             </div>
+            <Link className={link} to={"/agents/" + item.agent_id + "/lab"}>
+              Lab tests
+            </Link>
             <p className={"break-all " + dim}>Agent {item.agent_id}</p>
             <Comparison
               columns={{

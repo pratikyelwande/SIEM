@@ -44,6 +44,7 @@ def snapshot(row, allowed):
         id=row.pk,
         observed=row.observed,
         state=identity["state"],
+        ipv4_mode=identity.get("ipv4_mode", "unknown"),
         mac=masked(identity["mac"], allowed),
         permanent_mac=masked(identity["permanent_mac"], allowed),
         addresses=[

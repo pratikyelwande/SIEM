@@ -192,3 +192,9 @@ The example is synthetic and deliberately stale. A missing export differs from a
 Optional `--auth-log PATH` uses the existing redacted authentication collector. Only opt in after reviewing what that file contains. Optional `--system-log PATH` and `--app-log PATH` accept permitted local text files, infer a severity and send fixed messages without original text. The log spool is bounded, and collection timestamps are UTC. The daily table separates ingested events from fixtures. For eligible incident feedback see [training preparation](advisories.md).
 
 Health samples persist until a local operator applies retention. Preview with `python services/django/manage.py prune_health --workspace-id 1 --days 30`. Use the actual workspace ID. The explicit `--apply` option removes up to 5,000 expired health records in one audited transaction. The allowed retention window is 7–365 days. It leaves event receipts, incidents and network histories intact.
+
+## Phase 9 · Isolated lab tests
+
+Apply the network migration with the usual development database settings. Follow the [lab guide](lab.md) for the simulation, local approval, evidence and recovery steps. Open **Agents → Lab tests** for the enrolled machine. A simulation needs only the existing Django and agent dependencies. No router, extra server, network privileges, cloud account or model is required.
+
+The optional browser replay uses disposable local stores and an in-memory simulation. In the [smoke test](#repeatable-smoke-test) setup run `SIEM_DISPOSABLE_TEST=yes SIEM_HEALTH_TEST=yes SIEM_LAB_TEST=yes python scripts/smoke_replay.py`. Use a separate invocation for the Phase 8 network replay because each finishes with a restricted account.

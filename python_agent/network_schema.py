@@ -143,7 +143,12 @@ def validate(data):
     check(isinstance(data["name"], str) and re.fullmatch(NAME, data["name"]))
     observed = timestamp(data["observed"])
     identity = data["identity"]
-    fields(identity, "state mac permanent_mac addresses gateways ipv4 ipv6")
+    required = "state mac permanent_mac addresses gateways ipv4 ipv6"
+    check(isinstance(identity, dict))
+    if "ipv4_mode" in identity:
+        check(identity["ipv4_mode"] in ("static", "dhcp", "disabled", "unknown"))
+        required += " ipv4_mode"
+    fields(identity, required)
     check(
         identity["state"]
         in (

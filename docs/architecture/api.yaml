@@ -517,6 +517,69 @@ paths:
         '200': {description: Triage preparation manifest, content: {application/json: {schema: {$ref: '#/components/schemas/TriageManifest'}}}}
         '401': {description: Session required}
         '404': {description: Workspace unavailable}
+  /network/agents/{id}/changes/:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      description: Workspace history. Analysts receive null settings and redacted operator fields.
+      parameters: [{$ref: '#/components/parameters/Page'}]
+      responses:
+        '200':
+          description: Latest requests first
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LabPage'}
+        '404': {description: Unknown or inaccessible agent}
+    post:
+      security: [{session: [], csrf: []}]
+      description: Admin proposal for a single predefined isolated profile. Expires after 15 minutes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LabProposal'}
+      responses:
+        '201': {$ref: '#/components/responses/LabRecord'}
+        '200': {$ref: '#/components/responses/LabRecord'}
+        '400': {description: Invalid settings or missing acknowledgement}
+        '403': {description: Administrator required}
+        '404': {description: Unknown or inaccessible agent}
+        '409': {description: Conflicting request, locked interface or revoked agent}
+  /network/changes/{id}/cancel/:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      security: [{session: [], csrf: []}]
+      description: Stop new cycles. In-flight work must still report restoration.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: false}
+      responses:
+        '200': {$ref: '#/components/responses/LabRecord'}
+        '403': {description: Administrator required}
+        '404': {description: Unknown or inaccessible request}
+        '409': {description: Already closed or frozen}
+  /network/changes/{id}/local/:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      security: [{agent: []}]
+      description: Local operator decisions and idempotent cycle receipts for the bound agent.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/LabDecision'}
+      responses:
+        '200':
+          description: Fixed plan with current request state
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LabPlan'}
+        '400': {description: Invalid action or measurements}
+        '401': {description: Invalid agent credential}
+        '403': {description: Local approval required}
+        '404': {description: Unknown request or cycle for this agent}
+        '409': {description: State, interval, access or receipt conflict}
 components:
   parameters:
     Workspace: {name: workspace, in: path, required: true, schema: {type: integer, minimum: 1}}
@@ -527,6 +590,11 @@ components:
     csrf: {type: apiKey, in: header, name: X-CSRFToken}
     agent: {type: http, scheme: bearer}
   responses:
+    LabRecord:
+      description: Proposal or cancellation receipt including cycle history
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/LabRecord'}
     Profile:
       description: Current session
       content:
@@ -761,6 +829,7 @@ components:
       required: [state, mac, permanent_mac, gateways, addresses, ipv4, ipv6]
       properties:
         state: {type: string, enum: [up, down, unknown, dormant, lowerlayerdown, testing, notpresent]}
+        ipv4_mode: {type: string, enum: [static, dhcp, disabled, unknown]}
         mac: {type: string, nullable: true}
         permanent_mac: {type: string, nullable: true}
         gateways: {type: array, maxItems: 32, items: {type: string}}
@@ -848,11 +917,12 @@ components:
     IdentityReading:
       type: object
       additionalProperties: false
-      required: [id, observed, state, mac, permanent_mac, gateways, addresses, public, first, last]
+      required: [id, observed, state, ipv4_mode, mac, permanent_mac, gateways, addresses, public, first, last]
       properties:
         id: {type: string, format: uuid}
         observed: {type: string, format: date-time}
         state: {type: string, enum: [up, down, unknown, dormant, lowerlayerdown, testing, notpresent]}
+        ipv4_mode: {type: string, enum: [static, dhcp, disabled, unknown]}
         mac: {type: string, nullable: true}
         permanent_mac: {type: string, nullable: true}
         gateways: {type: array, maxItems: 32, items: {type: string}}
@@ -1077,3 +1147,119 @@ components:
                       observed: {type: string, format: date-time}
                       count: {type: integer}
                       devices: {type: array, nullable: true, items: {type: string}}
+    LabProposal:
+      type: object
+      additionalProperties: false
+      required: [request_id, backend, acknowledge]
+      properties:
+        request_id: {type: string, format: uuid}
+        backend: {type: string, enum: [simulator, namespace]}
+        acknowledge: {type: boolean, enum: [true]}
+        cycles: {type: integer, minimum: 1, maximum: 3, default: 1}
+        interval_seconds: {type: integer, minimum: 5, maximum: 30, default: 5}
+    LabSetting:
+      type: object
+      nullable: true
+      additionalProperties: false
+      description: Only the two predefined address and MAC pairs are permitted. Null means absent or masked.
+      required: [address, mac, mode]
+      properties:
+        mode: {type: string, enum: [static]}
+        address: {type: string, enum: [10.203.0.10/24, 10.203.0.11/24]}
+        mac: {type: string, enum: ['02:00:00:00:09:10', '02:00:00:00:09:11']}
+    LabPlan:
+      type: object
+      required: [request_id, agent_id, interface, profile, backend, original, proposed, cycles, interval_seconds, expires, status]
+      properties:
+        request_id: {type: string, format: uuid}
+        agent_id: {type: string, format: uuid}
+        interface: {type: string, enum: [siemlab0]}
+        profile: {type: string, enum: [isolated-static-v1]}
+        backend: {type: string, enum: [simulator, namespace]}
+        original: {$ref: '#/components/schemas/LabSetting'}
+        proposed: {$ref: '#/components/schemas/LabSetting'}
+        cycles: {type: integer, minimum: 1, maximum: 3}
+        interval_seconds: {type: integer, minimum: 5, maximum: 30}
+        expires: {type: string, format: date-time}
+        status: {type: string, enum: [requested, approved, running, cancel_requested, cancelled, expired, failed, restore_required, restored]}
+    LabReadings:
+      type: object
+      additionalProperties: false
+      required: [before, observed, after, error, elapsed_ms]
+      properties:
+        before: {$ref: '#/components/schemas/LabSetting'}
+        observed: {$ref: '#/components/schemas/LabSetting'}
+        after: {$ref: '#/components/schemas/LabSetting'}
+        error: {type: string, enum: ['', preflight, verification, interrupted, restore, timeout]}
+        elapsed_ms: {type: integer, minimum: 0, maximum: 60000}
+    LabRun:
+      type: object
+      additionalProperties: false
+      required: [number, started, finished, result, rollback, status]
+      properties:
+        number: {type: integer, minimum: 1, maximum: 3}
+        started: {type: string, format: date-time}
+        finished: {type: string, format: date-time, nullable: true}
+        result:
+          oneOf:
+            - {$ref: '#/components/schemas/LabReadings'}
+            - {type: object, nullable: true, enum: [null]}
+        rollback: {type: string, enum: [pending, verified, not_started, unverified]}
+        status: {type: string, enum: [running, restored, failed, restore_required]}
+    LabRecord:
+      allOf:
+        - {$ref: '#/components/schemas/LabPlan'}
+        - type: object
+          required: [created, approved, finished, cancelled, requester, operator, cancelled_by, runs]
+          properties:
+            created: {type: string, format: date-time}
+            approved: {type: string, format: date-time, nullable: true}
+            finished: {type: string, format: date-time, nullable: true}
+            cancelled: {type: string, format: date-time, nullable: true}
+            requester: {type: integer, nullable: true}
+            operator: {type: string}
+            cancelled_by: {type: integer, nullable: true}
+            runs: {type: array, maxItems: 3, items: {$ref: '#/components/schemas/LabRun'}}
+    LabPage:
+      type: object
+      required: [count, results, name, admin, active, original, proposed]
+      additionalProperties: false
+      properties:
+        count: {type: integer, minimum: 0}
+        results: {type: array, maxItems: 25, items: {$ref: '#/components/schemas/LabRecord'}}
+        name: {type: string}
+        admin: {type: boolean}
+        active: {type: boolean}
+        original: {$ref: '#/components/schemas/LabSetting'}
+        proposed: {$ref: '#/components/schemas/LabSetting'}
+    LabDecision:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [action]
+          properties:
+            action: {type: string, enum: [inspect]}
+        - type: object
+          additionalProperties: false
+          required: [action, operator, approval_id]
+          properties:
+            action: {type: string, enum: [approve]}
+            approval_id: {type: string, format: uuid}
+            operator: {type: string, pattern: '^uid:[0-9]{1,10}$'}
+        - type: object
+          additionalProperties: false
+          required: [action, approval_id, receipt, number]
+          properties:
+            action: {type: string, enum: [start, abandon]}
+            approval_id: {type: string, format: uuid}
+            receipt: {type: string, format: uuid}
+            number: {type: integer, minimum: 1, maximum: 3}
+        - type: object
+          additionalProperties: false
+          required: [action, approval_id, receipt, number, result]
+          properties:
+            action: {type: string, enum: [finish]}
+            approval_id: {type: string, format: uuid}
+            receipt: {type: string, format: uuid}
+            number: {type: integer, minimum: 1, maximum: 3}
+            result: {$ref: '#/components/schemas/LabReadings'}
