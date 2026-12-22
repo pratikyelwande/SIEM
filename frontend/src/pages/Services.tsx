@@ -12,7 +12,8 @@ import {
   upload,
   approve,
 } from "@/lib/visibility";
-import { type Scope, Pages, Result, date } from "./NetworkParts";
+import { date } from "@/lib/visibility";
+import { type Scope, Pages, Result } from "./NetworkParts";
 
 const url = (ws: number, asset: string, report = "") =>
   "/network?view=services&workspace=" +

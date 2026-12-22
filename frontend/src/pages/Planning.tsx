@@ -3,7 +3,8 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { networkApi, maintenance, request, message } from "@/lib/api";
 import { get, root, page, scheduled } from "@/lib/visibility";
-import { Pages, Result, date, type Scope } from "./NetworkParts";
+import { date } from "@/lib/visibility";
+import { Pages, Result, type Scope } from "./NetworkParts";
 
 export default function Planning({ ws, admin }: Scope) {
   const [n, go] = useState(1),

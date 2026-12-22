@@ -33,7 +33,7 @@ def request_score(payload):
 
 
 def internal(operation, payload):
-    if operation not in {"score", "embed", "investigate", "triage"}:
+    if operation not in {"score", "embed", "investigate", "triage", "network-review"}:
         raise ValueError("Unknown inference operation")
     token = os.getenv("SIEM_INFERENCE_TOKEN", "")
     if len(token) < 32 or not token.isascii() or any(c.isspace() for c in token):

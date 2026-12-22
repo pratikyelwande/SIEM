@@ -493,6 +493,19 @@ export default function Review({ screen }: { screen: Screen }) {
               ? "View identity change"
               : "Investigate this alert"}
           </Link>
+          {result.data.job.detector === "identity_change" && (
+            <Link
+              className={link}
+              to={
+                "/analyst/network/" +
+                result.data.job.workspace_id +
+                "/identity/" +
+                result.data.id
+              }
+            >
+              Review with AI Analyst
+            </Link>
+          )}
           <p className="break-all text-sm">
             Agent {result.data.job.agent_id} · Scored{" "}
             {date(result.data.created)} ·{" "}

@@ -90,6 +90,14 @@ def exercise(page, state, identity, mail, workspace):
     click("Open service alerts")
     click("Inspect evidence")
     seen("Closed → open")
+    click("Review with AI Analyst")
+    click("Explain finding", "button")
+    seen("Observation")
+    seen("Evidence only")
+    click("Who made this change?", "button")
+    seen("Insufficient evidence")
+    click("Return to alert")
+    seen("Closed → open")
     click("Compare reports")
     seen("newly open")
     print("PASS map to service finding and exact evidence pair", flush=True)
@@ -146,3 +154,32 @@ def exercise(page, state, identity, mail, workspace):
         "PASS scheduled fixture inventory, local approval, simulation and rollback",
         flush=True,
     )
+    subprocess.run(
+        [
+            "python",
+            "services/django/manage.py",
+            "grant_access",
+            mail,
+            workspace,
+            "analyst",
+        ],
+        check=True,
+    )
+    page.reload()
+    click("Network map")
+    seen("1 newly open")
+
+    def masked():
+        for value in ("10.20.", "192.0.2.", "2001:db8", "02:00:", "40501"):
+            expect(page.locator("main")).not_to_contain_text(value)
+
+    masked()
+    click("Open service alerts")
+    click("Inspect evidence")
+    seen("Closed → open")
+    masked()
+    click("Review with AI Analyst")
+    click("Explain finding", "button")
+    seen("Observation")
+    masked()
+    print("PASS restricted role map, alert, cited fallback and abstention", flush=True)

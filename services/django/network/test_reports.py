@@ -129,3 +129,37 @@ class Inventory(TestCase):
         call_command("prune_network", workspace_id=self.ws, days=2, apply=True)
         self.assertEqual(ServiceReport.objects.count(), 2)
         self.assertEqual(self.browser.get(self.url + "findings/").json()["count"], 1)
+
+    def test_review_authorized_closed_vocabulary_and_abstention(self):
+        from unittest.mock import patch
+
+        self.upload(sample())
+        self.upload(sample(True))
+        row = self.browser.get(self.url + "findings/").json()["results"][0]
+        url = self.url + "analysis/service/" + row["id"] + "/"
+        self.member.role = "analyst"
+        self.member.save()
+        with patch("network.analyst.internal") as model:
+
+            def ask(question):
+                return self.browser.post(url, dict(question=question), format="json")
+
+            self.assertEqual(ask("actor").json()["status"], "abstained")
+            model.assert_not_called()
+            model.return_value = dict(choice="configuration", citations=["E1", "E2"])
+            data = ask("explain").json()
+            self.assertEqual(data["status"], "grounded")
+            self.assertEqual(
+                [r["id"] for r in data["citations"]],
+                [row["before"]["id"], row["after"]["id"]],
+            )
+            self.assertNotIn("192.0.", str(data) + str(model.call_args))
+            model.return_value = dict(
+                choice="visibility", citations=["E1", "E2"], secret="masked-value"
+            )
+            bad = ask("explain").json()
+            self.assertIsNone(bad["inference"])
+            self.assertNotIn("masked-value", str(bad))
+            self.member.delete()
+            self.assertEqual(ask("explain").status_code, 404)
+            self.assertEqual(model.call_count, 2)

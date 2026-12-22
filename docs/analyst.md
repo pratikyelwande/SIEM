@@ -77,3 +77,9 @@ SIEM_DISPOSABLE_TEST=yes python -m scripts.evaluate_rag --workspace-id "$WORKSPA
 ```
 
 The local measurement and limitations are in the [Phase 7 report](phase-reports/phase-7.md).
+
+## Phase 12E · Network review
+
+An identity alert or a service finding opens a separate scoped evidence review. Django verifies the originating membership and the two snapshot receipts or normalized service states. An explanation uses only an authorized, categorical observation. No command, XML, address, port number, maintenance reason or raw user text enters the private model request. The optional authenticated private endpoint is `POST /v1/network-review`. It uses the same pinned local generator and worker slot as the existing analyst. There is no network model download or training step.
+
+The model may select a bounded possible explanation or abstain. The service validates both E1 and E2, expands accepted choices on the server and links each citation to a scoped observation. These links recheck access. With an unavailable generator, invalid answer or absent credentials, the console labels the deterministic record as Evidence only. Missing receipts and questions about who made a change yield insufficient evidence. No access to configuration controls or model promotion is granted.

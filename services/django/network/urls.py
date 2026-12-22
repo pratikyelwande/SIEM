@@ -1,8 +1,9 @@
 from django.urls import path
 
-from . import changes, ingest, planning, reports, topology, views
+from . import analyst, changes, ingest, planning, reports, topology, views
 
 urlpatterns = [
+    path("workspaces/<int:workspace>/analysis/<str:kind>/<uuid:pk>/", analyst.analyze),
     path("workspaces/<int:workspace>/findings/", reports.findings),
     path("workspaces/<int:workspace>/findings/<uuid:pk>/", reports.finding),
     path("workspaces/<int:workspace>/windows/", planning.windows),

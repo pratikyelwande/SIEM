@@ -889,6 +889,48 @@ paths:
                   after: {type: object, required: [id, asset, imported, reported, source, count]}
         '404': {description: Unavailable finding}
         '503': {description: Missing evidence}
+  /network/workspaces/{workspace}/analysis/{kind}/{id}/:
+    parameters:
+      - {$ref: '#/components/parameters/Workspace'}
+      - {$ref: '#/components/parameters/Id'}
+      - {name: kind, in: path, required: true, schema: {type: string, enum: [identity, service]}}
+    post:
+      security: [{session: [], csrf: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [question]
+              properties:
+                question: {type: string, enum: [explain, actor]}
+      responses:
+        '200':
+          description: Scoped observations with source identifiers only. Hypotheses require two verified citations.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, citations, observation, inference, limit, fixture]
+                properties:
+                  status: {type: string, enum: [grounded, evidence_only, abstained]}
+                  citations:
+                    type: array
+                    maxItems: 2
+                    items:
+                      type: object
+                      required: [id, owner, at]
+                      properties:
+                        id: {type: string, format: uuid}
+                        owner: {type: string, format: uuid}
+                        at: {type: string, format: date-time}
+                  observation: {type: string, nullable: true}
+                  inference: {type: string, nullable: true}
+                  limit: {type: string}
+                  fixture: {type: boolean}
+        '404': {description: Evidence unavailable to the current user}
 components:
   parameters:
     LearningFamily: {name: family, in: path, required: true, schema: {$ref: '#/components/schemas/TrainingFamily'}}
@@ -1228,7 +1270,7 @@ components:
       additionalProperties: false
       required: [status, address, checked]
       properties:
-        status: {type: string, enum: [disabled, error, observed]}
+        status: {type: string, enum: [disabled, error, observed, unknown]}
         address: {type: string, nullable: true}
         checked: {type: string, format: date-time, nullable: true}
     FlowProtocol:
@@ -1289,7 +1331,7 @@ components:
     NetworkInterface:
       type: object
       additionalProperties: false
-      required: [id, agent_id, agent_name, workspace_id, name, source, can_manage, original, baseline, current]
+      required: [id, agent_id, agent_name, workspace_id, name, source, can_manage, first_mac, original, baseline, current]
       properties:
         id: {type: string, format: uuid}
         agent_id: {type: string, format: uuid}
@@ -1298,6 +1340,7 @@ components:
         name: {type: string}
         source: {type: string, enum: [fixture, linux.network]}
         can_manage: {type: boolean}
+        first_mac: {type: string, nullable: true}
         original: {$ref: '#/components/schemas/IdentityReading'}
         baseline: {$ref: '#/components/schemas/IdentityReading'}
         current: {$ref: '#/components/schemas/IdentityReading'}

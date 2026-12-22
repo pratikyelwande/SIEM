@@ -173,3 +173,27 @@ export const finding = z
       r.before.id !== r.after.id,
   );
 export const findings = page(finding);
+export const review = z
+  .object({
+    status: z.enum(["grounded", "abstained", "evidence_only"]),
+    fixture: z.boolean(),
+    observation: z.string().nullable(),
+    inference: z.string().nullable(),
+    limit: z.string(),
+    citations: z.array(z.object({ id, at: time, owner: id })).max(2),
+  })
+  .strict()
+  .refine((r) => {
+    if ((r.status === "grounded") !== Boolean(r.inference)) return false;
+    if (!r.observation) return r.status === "abstained" && !r.citations.length;
+    const [a, b] = r.citations;
+    return (
+      !!a &&
+      !!b &&
+      a.id !== b.id &&
+      a.owner === b.owner &&
+      Date.parse(a.at) <= Date.parse(b.at)
+    );
+  });
+
+export const date = (t: string) => new Date(t).toLocaleString();

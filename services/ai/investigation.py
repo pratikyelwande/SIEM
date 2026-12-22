@@ -185,3 +185,32 @@ async def run_private(app, func, arg):
         return await asyncio.wait_for(asyncio.shield(job), timeout=125)
     except Exception as exc:
         raise ServiceError(503, "Analyst unavailable") from exc
+
+
+class NetworkReview(Contract):
+    kind: Literal["identity", "service"]
+    observation: Short
+
+
+def review_network(q: NetworkReview):
+    """The private model can select a bounded hypothesis or abstain."""
+    if UNSAFE.search(q.observation):
+        return {}
+    other = "visibility" if q.kind == "service" else "connectivity"
+    try:
+        _, reply = generate(
+            {
+                "question": "Which hypothesis warrants human review? Abstain if insufficient.",
+                "E1 and E2": q.observation,
+                "K1": "Only propose a possible configuration or visibility change for an observed opening. For an identity change consider configuration or connectivity. No attribution.",
+            },
+            {
+                "choice": ["configuration", other, "insufficient"],
+                "references": ["E1,E2"],
+            },
+        )
+        if reply["references"] != "E1,E2":
+            return {}
+        return {"choice": reply["choice"], "citations": ["E1", "E2"]}
+    except (OSError, HTTPException, KeyError, ValueError, TypeError, AttributeError):
+        return {}

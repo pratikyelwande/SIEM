@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import { get, finding, findings, id } from "@/lib/visibility";
-import { date, Result, Pages } from "./NetworkParts";
+import { date } from "@/lib/visibility";
+import { Result, Pages } from "./NetworkParts";
 
 export default function Findings({ ws }: { ws: number }) {
   const [p, set] = useSearchParams();
@@ -76,6 +77,9 @@ export default function Findings({ ws }: { ws: number }) {
                 </div>
                 <Link to={url + r.after.id + "&before=" + r.before.id}>
                   Compare reports
+                </Link>
+                <Link to={"/analyst/network/" + ws + "/service/" + r.id}>
+                  Review with AI Analyst
                 </Link>
               </>
             )}

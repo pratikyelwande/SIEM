@@ -181,3 +181,25 @@ class Planning(TestCase):
                 self.browser.post(self.url, key, format="json").status_code, 400
             )
         self.assertFalse(Occurrence.objects.exists())
+
+    def test_identity_citations_and_missing_snapshot(self):
+        from incidents.models import Alert
+
+        self.assertEqual(tests.NetworkTests.send(self, self.change).status_code, 202)
+        self.assertTrue(tests.score())
+        alert = Alert.objects.get()
+        url = self.base + "analysis/identity/" + str(alert.pk) + "/"
+        with patch("network.analyst.internal", return_value={}) as model:
+            answer = self.browser.post(
+                url, dict(question="explain"), format="json"
+            ).json()
+            self.assertEqual(answer["status"], "evidence_only")
+            self.assertEqual(len(answer["citations"]), 2)
+            self.assertNotIn("10.20.", str(answer) + str(model.call_args))
+            tests.ScoreJob.objects.update(event_ids=[str(uuid4()), str(uuid4())])
+            missing = self.browser.post(
+                url, dict(question="explain"), format="json"
+            ).json()
+            self.assertEqual(missing["status"], "abstained")
+            self.assertFalse(missing["citations"])
+            model.assert_called_once()

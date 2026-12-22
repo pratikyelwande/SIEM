@@ -1,5 +1,4 @@
 import { message } from "@/lib/api";
-export const date = (t: string) => new Date(t).toLocaleString();
 export type Scope = { ws: number; admin: boolean };
 export function Result({ error }: { error: unknown }) {
   return error ? (

@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { graph, get } from "@/lib/visibility";
-import { date, Result } from "./NetworkParts";
+import { date } from "@/lib/visibility";
+import { Result } from "./NetworkParts";
 
 export default function Topology({ ws }: { ws: number }) {
   const [list, toggle] = useState(false);

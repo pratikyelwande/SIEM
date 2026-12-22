@@ -14,6 +14,7 @@ const Models = lazy(() => import("./pages/Models"));
 const Lab = lazy(() => import("./pages/Lab"));
 const HostHealth = lazy(() => import("./pages/HostHealth"));
 const Agents = lazy(() => import("./pages/Agents"));
+const NetworkAnalyst = lazy(() => import("./pages/NetworkAnalyst"));
 const Analyst = lazy(() => import("./pages/Analyst"));
 const Review = lazy(() => import("./pages/Review"));
 const Events = lazy(() => import("./pages/Events"));
@@ -73,6 +74,10 @@ export default function App() {
             <Route path="/events" element={<Events />} />
             <Route path="/network" element={<Network />} />
             <Route path="/advisories" element={<Advisories />} />
+            <Route
+              path="/analyst/network/:workspace/:kind/:id"
+              element={<NetworkAnalyst />}
+            />
             <Route path="/analyst/:id?" element={<Analyst />} />
             <Route path="/alerts/:id?" element={<Review screen="alerts" />} />
             <Route
