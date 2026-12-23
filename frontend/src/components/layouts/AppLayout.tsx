@@ -21,7 +21,9 @@ import {
   LogOut,
   Menu,
   Monitor,
+  Moon,
   Server,
+  Sun,
   Network,
   PanelLeft,
   Search,
@@ -33,7 +35,13 @@ import {
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { logout } from "@/store/slices/authSlice";
 import { api, message } from "@/lib/api";
-import { remember, preference } from "@/lib/preferences";
+import {
+  applyTheme,
+  preference,
+  remember,
+  theme,
+  type Theme,
+} from "@/lib/preferences";
 import {
   Sheet,
   SheetContent,
@@ -173,6 +181,12 @@ export default function AppLayout() {
   const [error, setError] = useState("");
   const [mobile, setMobile] = useState(false);
   const [compact, setCompact] = useState(() => preference("compact"));
+  const [mode, setMode] = useState<Theme>(() => theme());
+  function toggleTheme() {
+    const next: Theme = mode === "dark" ? "light" : "dark";
+    applyTheme(next);
+    setMode(next);
+  }
   const { pathname } = useLocation();
   const main = useRef<HTMLElement>(null);
   const current =
@@ -303,7 +317,23 @@ export default function AppLayout() {
           <span className="hidden sm:block">Workspace</span>
           <ChevronRight size={14} className="hidden sm:block text-zinc-500" />
           <span className="text-zinc-200">{current}</span>
-          <Jump />
+          <div className="ml-auto flex items-center gap-2">
+            <Jump />
+            <button
+              type="button"
+              className="icon-button theme-toggle"
+              aria-label={
+                mode === "dark"
+                  ? "Switch to light theme"
+                  : "Switch to dark theme"
+              }
+              aria-pressed={mode === "light"}
+              title={mode === "dark" ? "Light theme" : "Dark theme"}
+              onClick={toggleTheme}
+            >
+              {mode === "dark" ? <Sun size={17} /> : <Moon size={17} />}
+            </button>
+          </div>
         </header>
         <main tabIndex={-1} id="content" ref={main}>
           {error && <p role="alert">{error}</p>}

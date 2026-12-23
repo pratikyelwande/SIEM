@@ -1,4 +1,4 @@
-import { preference } from "./lib/preferences";
+import { applyTheme, preference, theme } from "./lib/preferences";
 
 import { createRoot } from "react-dom/client";
 import { Provider } from "react-redux";
@@ -9,6 +9,7 @@ import "./index.css";
 document.documentElement.dataset.reduceMotion = String(
   preference("reduceMotion"),
 );
+applyTheme(theme());
 
 createRoot(document.getElementById("root")!).render(
   <Provider store={store}>
