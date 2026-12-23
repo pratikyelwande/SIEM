@@ -15,13 +15,25 @@ from synthetic_inventory import sample
 
 def immediate(page, vm, state):
     # Keep the one-use policy separate from any existing local authorization.
-    page.goto("/agents/" + vm["id"] + "/lab")
+    page.goto("/agents/" + vm["id"] + "/health")
+    page.set_viewport_size(dict(width=360, height=830))
+    trigger = page.get_by_role("button", name="Simulate MAC now")
+    dialog = page.get_by_role("dialog", name="One-time MAC simulation")
+    trigger.click()
+    submit = dialog.get_by_role("button", name="Request one simulation")
+    submit.wait_for()
+    assert submit.is_disabled() and vm["name"] in dialog.inner_text()
+    dialog.get_by_label("I have permission").check()
+    writes = []
 
-    def propose():
-        if page.get_by_label("Environment").input_value() != "simulator":
-            raise ValueError("Only the in-memory simulator is permitted")
-        page.get_by_label("I understand the risks", exact=False).check()
-        page.get_by_role("button", name="Request test").click()
+    def record(req):
+        if req.method == "POST":
+            writes.append(req.url)
+
+    page.on("request", record)
+    submit.click()
+
+    def pending():
         page.get_by_text("Awaiting local approval", exact=True).wait_for()
         results = page.request.get(
             "/api/v1/network/agents/" + vm["id"] + "/changes/"
@@ -35,9 +47,15 @@ def immediate(page, vm, state):
             raise ValueError("Simulator scope mismatch.")
         return row
 
-    row = propose()
+    row = pending()
+    page.remove_listener("request", record)
+    assert len(writes) == 1 and writes[0].endswith(f"/agents/{vm['id']}/changes/")
     key = row["request_id"]
+    dialog.get_by_role("button", name="Close", exact=True).click()
+    trigger.click()
     page.get_by_role("button", name="Copy simulation command").wait_for()
+    assert dialog.evaluate("el => el.scrollWidth <= el.clientWidth")
+    assert not submit.count()
     assert (
         "--simulate-once" in page.locator("article").filter(has_text=key).inner_text()
     )
@@ -83,19 +101,24 @@ def immediate(page, vm, state):
             timeout=60,
             stdout=subprocess.DEVNULL,
         )
-    page.get_by_role("button", name="Refresh", exact=True).click()
     article = page.locator("article").filter(has_text=key)
     article.get_by_text("Restoration verified", exact=True).wait_for()
     assert (
         "Rollback verified" in article.inner_text()
         and row["proposed"]["address"] in article.inner_text()
     )
-    cancelled = propose()
+    dialog.get_by_role("link", name="All tests and history").click()
+    page.set_viewport_size(dict(width=1360, height=830))
+    if page.get_by_label("Environment").input_value() != "simulator":
+        raise ValueError("Only the in-memory simulator is permitted")
+    page.get_by_label("I understand the risks", exact=False).check()
+    page.get_by_role("button", name="Request test").click()
+    cancelled = pending()
     article = page.locator("article").filter(has_text=cancelled["request_id"])
     article.get_by_role("button", name="Cancel test").click()
     article.get_by_text("Cancelled", exact=True).wait_for()
     print(
-        "PASS immediate simulator dry run, observed profile, verified rollback and cancellation"
+        "PASS one-time dialog, no schedule, reopen, observed profile, verified rollback and cancellation"
     )
 
 
@@ -158,6 +181,43 @@ def test(page):
         "PASS approved fixture comparison, confirmed changes, omission and deduplication",
         flush=True,
     )
+    page.goto("/assessment")
+    address = page.get_by_label("Approved IP address")
+    review = page.get_by_role("button", name="Review ports")
+    address.fill("192.0.2.0/24")
+    review.click()
+    see("Enter one IPv4 or IPv6 address.")
+    address.fill("192.0.2.20")
+    with page.expect_response(
+        lambda r: r.url.endswith(root + "assets/lookup/")
+    ) as match:
+        review.click()
+    assert match.value.ok and match.value.json()["fixture"]
+    assert match.value.request.post_data_json == {"target": "192.0.2.20"}
+    assert "192.0.2.20" not in page.url
+    see("Matching observations · 2")
+    page.set_viewport_size(dict(width=360, height=830))
+    for mode, label, port in (
+        ("Newly open ports", "newly open", 80),
+        ("Confirmed closures", "confirmed closure", 22),
+        ("Unobserved ports", "not observed", 8080),
+    ):
+        page.get_by_label("Review type").select_option(label=mode)
+        see(label)
+        see(f"TCP · {port}")
+        see("Matching observations · 1")
+        assert page.evaluate("document.documentElement.scrollWidth<=window.innerWidth")
+    address.fill("192.0.2.21")
+    assert not page.get_by_text("Matching observations", exact=False).count()
+    review.click()
+    see("No active approval for this IP in this workspace.")
+    page.set_viewport_size(dict(width=1360, height=830))
+    page.get_by_role("button", name="Import Nmap XML").click()
+    page.get_by_label("Nmap XML").wait_for()
+    print(
+        "PASS offline IP lookup, report filters, invalid and unapproved IPs", flush=True
+    )
+    page.goto("/network")
     link("Packet simulator")
     page.get_by_role("button", name="Filtered", exact=True).click()
     see("1,000 ms · Timeout")
@@ -285,12 +345,9 @@ def test(page):
             flush=True,
         )
         page.goto("/agents/" + vm["id"] + "/health")
-    link("Schedule MAC simulation")
-    page.get_by_text("Simulator preview", exact=False).wait_for()
-    assert page.get_by_label("Activity", exact=True).input_value() == "simulation"
-    target = page.locator('select[name="interface"] option:checked').inner_text()
-    assert target.startswith(vm["name"]) and target.endswith(" · fixture")
-    if os.getenv("SIEM_OPS_SIMULATION") == "yes":
+    scheduled = os.getenv("SIEM_OPS_SIMULATION") == "yes"
+    once = os.getenv("SIEM_OPS_IMMEDIATE") == "yes"
+    if scheduled or once:
         state = Path(os.environ["SIEM_FIXTURE_STATE"]).resolve(strict=True)
         with sqlite3.connect(
             (state / "state.sqlite3").as_uri() + "?mode=ro", uri=True
@@ -304,6 +361,15 @@ def test(page):
             "http://127.0.0.1:"
         ):
             raise ValueError("Only the local disposable VM fixture is permitted")
+    if once:
+        immediate(page, vm, state)
+        page.goto("/agents/" + vm["id"] + "/health")
+    link("Schedule MAC simulation")
+    page.get_by_text("Simulator preview", exact=False).wait_for()
+    assert page.get_by_label("Activity", exact=True).input_value() == "simulation"
+    target = page.locator('select[name="interface"] option:checked').inner_text()
+    assert target.startswith(vm["name"]) and target.endswith(" · fixture")
+    if scheduled:
         start = page.evaluate(
             "() => {const d=new Date(Date.now()+8000);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,19)}"
         )
@@ -352,8 +418,6 @@ def test(page):
         page.reload()
         see("Simulation only · rollback verified · Physical restoration unknown")
         print("PASS scheduled VM fixture simulation, rollback and restart", flush=True)
-        if os.getenv("SIEM_OPS_IMMEDIATE") == "yes":
-            immediate(page, vm, state)
 
     print("PASS VPN prerequisites, planned window and pinned simulator preview")
     page.get_by_role("button", name="Sign out").click()

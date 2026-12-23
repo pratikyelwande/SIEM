@@ -117,3 +117,19 @@ SIEM_OPS_PLAN=yes SIEM_OPS_INCIDENTS=yes SIEM_OPS_FLOWS=yes SIEM_OPS_SIMULATION=
 Results on Jarvis were 36 agent tests, 96 Django tests, 21 frontend tests and eight browser checks passed. TypeScript, production build, migration checks, Ruff and OpenAPI parsing with internal references passed. ESLint reported zero errors and eight pre-existing warnings in legacy components. Search and private inference were already running at the start of the follow-up. The host page reads stored observations. No persistent real endpoint collector, profile change, egress request or privileged helper was started.
 
 A separate export with `git archive 1dfd40a frontend` reused the installed dependencies and passed all four frontend commands without the two uncommitted UI edits. Vite flagged old Browserslist data. The light theme also fit the Host, Assessment Lab and Change planning views at 360 and 1360 pixels.
+
+## Port review and one-time simulation
+
+- `bea85d2` adds **Port review** to [Assessment Lab](../native.md#review-ports-by-ip). The address lookup uses a CSRF-protected POST body, active workspace approval and administrator role. It selects the latest imported observation by report time, including when an older report arrived later. Analysts retain masked history. The review filters stored results. It never runs Nmap or contacts an asset.
+- `74c9b9b` adds [Simulate MAC now](../lab.md#request-a-simulation) to the host and agent cards. It shares the existing test history and requests one in-memory cycle with local approval. A pending request remains visible after the dialog reopens. Physical interfaces and enrolled identity remain unchanged.
+- Live checks on Jarvis verified the host's read-only identity and the loopback pages. The offline report comparison, dialog, approval, rollback and cancellation used the disposable VM fixture. The browser exercise explicitly disabled scheduled execution and checked that the dialog sent exactly one POST to the agent's test endpoint. It used the fixture's temporary local file policy. Interactive confirmation remains covered by agent tests. Light and dark views fit 360 and 1360 px.
+- The commands under [Reproduce on this development worktree](#reproduce-on-this-development-worktree) passed with the browser command replaced by the one below. Restart the isolated Django service after backend edits because its launcher uses `--noreload`.
+
+```sh
+cd ~/Downloads/SIEM-network-ops
+.local/ops stop web
+.local/ops start web
+SIEM_OPS_IMMEDIATE=yes SIEM_OPS_SIMULATION=no SIEM_FIXTURE_STATE=.local/vm .local/browser
+```
+
+Results were 99 Django, 36 agent and 22 frontend tests passed, plus five browser checks. Ruff, migrations, typecheck and production build passed. The isolated frontend export at `74c9b9b` passed test, typecheck, lint and build without the local CSS and planner edits. Eight existing lint warnings and old Browserslist data remain. The project environment lacked PyYAML, so the system Python verified all 57 OpenAPI paths and local references. No schema migration was required.

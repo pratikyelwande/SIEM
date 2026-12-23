@@ -4,7 +4,9 @@ Use the simulation on your Linux machine. It needs one enrolled agent and a loca
 
 ## Request a simulation
 
-For **one in-memory cycle**, select **Open simulator** on the chosen host or agent. Check the preview, acknowledge the test and click **Request test**. Before the 15-minute deadline, use a local terminal on that enrolled machine. Set `STATE` to its existing private state directory and use the UUID shown on the pending request.
+For **one in-memory cycle**, select **Simulate MAC now** on the chosen host or agent. Check the original and proposed values, acknowledge permission and click **Request one simulation**. This creates a pending request without a schedule. Select **Copy simulation command**. Before the 15-minute deadline, use a local terminal on that enrolled machine with the project environment active. Set `STATE` to its existing private state directory. The copied command includes the request UUID.
+
+Closing the dialog leaves the request pending. Reopen it to confirm or cancel. After the test, check **Restoration verified** and the three simulated readings. **All tests and history** opens the full list, including expired or failed attempts.
 
 ```sh
 cd ~/Downloads/SIEM-network-ops

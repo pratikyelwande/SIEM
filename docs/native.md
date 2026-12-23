@@ -308,13 +308,22 @@ Equivalently, run the background worker directly outside web requests:
 python services/django/manage.py monitor_ops --watch
 ```
 
+### Review ports by IP
+
+Open [Assessment Lab](http://127.0.0.1:5187/assessment) as a workspace administrator. In **Port review**, enter one approved IPv4 or IPv6 address or select a recent approval. Select **Open ports** and click **Review ports**. Change **Review type** to filter the results in place. The whole-report totals remain visible above the matching observations.
+
+The lookup uses the most recent observation time in the current approval’s imported Nmap XML reports. It sends no traffic to the asset. For an empty history, use **Import Nmap XML** and select the matching approved asset. For an unknown or retired address, check the workspace and **Asset approvals**. Analysts have masked report history without the address lookup.
+
+On the isolated demonstration workspace, the fixture at `192.0.2.20` has two reports. **Newly open ports** shows TCP 80, **Confirmed closures** shows TCP 22 and **Unobserved ports** shows TCP 8080. The last result means the second report omitted the port.
+
 ### Plan and verify a MAC change
 
 Open [Host & Network](http://127.0.0.1:5187/host) in a separate browser profile for the isolated server. Select the interface by name. **Refresh** reloads the last stored agent report. The timestamp indicates its age. Expand **MAC history, IPv6 and public addresses** for the permanent, first and baseline readings. The existing enrollment remains stable.
 
 - **Plan MAC change** records the requested value, interface and time range. Check the time zone before saving. The generator supplies a candidate for the form only. The OS or router administrator remains responsible for real changes and recovery. Never treat a generated value as proof that it is available on the LAN.
 - **Maintenance windows** shows the last reading before the window, requested value and latest reading inside it. A match needs a real transition on the selected interface between the later of submission or start and the exclusive end. An expired window with no reading has no evidence of the result. A match is historical evidence, and the actor remains unknown. **Interface history** shows later changes.
-- **Open simulator** uses the fixed temporary profile. Follow [local approval](lab.md#request-a-simulation) to confirm one immediate test. **Schedule MAC simulation** creates a finite schedule. Approve it on the enrolled machine before the first due time using the command in **Schedules**. A missed occurrence stays missed. Never use a simulator result to verify a physical link.
+- **Simulate MAC now** opens a single in-memory test. Select **Request one simulation** and follow [local approval](lab.md#request-a-simulation). The test runs after confirmation and creates no schedule. Reopen the dialog for pending requests or choose **All tests and history** to inspect older receipts.
+- **Schedule MAC simulation** creates a finite schedule. Approve it on the enrolled machine before the first due time using the command in **Schedules**. A missed occurrence stays missed. Never use a simulator result to verify a physical link.
 
 To submit a new read-only observation on this workstation, use the existing Jarvis state. Set `IFACE` to the exact link shown in the UI. Run once before and again during the window after any independently authorized local work. Health samples alone do not update identity history.
 

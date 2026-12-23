@@ -1,6 +1,6 @@
 # SIEM v3 · Network operations, monitoring and incident review
 
-See [MAC plans and observation status](docs/native.md#plan-and-verify-a-mac-change) and [local simulator approval](docs/lab.md#request-a-simulation) for the host controls.
+Use [Port review](docs/native.md#review-ports-by-ip) to find an approved asset’s latest imported report. For host controls, see [one-time simulation](docs/lab.md#request-a-simulation) and [MAC plans and observation status](docs/native.md#plan-and-verify-a-mac-change).
 
 Start with the [network operations operator runbook](docs/native.md#network-operations-operator-runbook) and the [network operations report](docs/phase-reports/network-ops.md) on `feat/siem-network-ops-v1` (branched from Phase 12 `b209174`). The [Phase 12 native operator runbook](docs/native.md#phase-12-operator-workflow), [Jarvis verification checklist](docs/network.md#phase-12a--verify-identity-on-jarvis), [local schedule guide](docs/lab.md#phase-12d--maintenance-and-scheduling) and [Phase 12 report](docs/phase-reports/phase-12.md) remain available below. Reports separate live Linux Mint readings from fixture-only and pending verification.
 
