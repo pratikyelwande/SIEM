@@ -81,3 +81,39 @@ With search on: `siem-events-ops` green (5 docs), `siem-flows-ops` green (7 docs
 - **Live local model generation & ML promotion**: incident review used deterministic `evidence_only` mode on Jarvis; no local LLM generation server was started, and no model was trained on reviewed production history or promoted.
 - **Physical change actor & router state**: recorded as unknown unless independently established; live MAC/IP changes stay strictly outside SIEM.
 - **Legacy stack & Trash**: old Phase 12 worktree processes in Trash and `~/Downloads/SIEM` remain untouched; no branch merge, push, or live data migration was performed.
+
+## Follow-up on the operator workflow
+
+Reviewed the running worktree at `df49d16`, including Assessment Lab, the theme toggle, the MAC/IP planning helpers and the two uncommitted edits. Preserved those edits outside the commits. The original expanded checkout remains at `063846b`.
+
+- `aed4dac` adds scoped evidence to MAC windows. The before and latest values come from the same enrolled interface. Only a matching recorded transition counts. A missing reading stays unknown. The interactive one-cycle simulator requires a local terminal, the correct enrollment, a fixed profile and explicit confirmation. Existing file policies remain binding. No migration is needed.
+- `1dfd40a` moves host actions above secondary readings, separates maintenance from simulation, and reduces the sidebar and network view list. The assessment page keeps direct links to routes, flows and the map. The general Network page uses a view menu. The lab shows the enrollment directory argument and explains expired requests.
+- On the development database one Jarvis MAC window had ended with no linked transition. Two immediate simulator requests were past their deadlines. Neither result proves a physical change. They were left untouched. New plan, cancellation and simulation receipts used only the enrolled fixture VM.
+- Jarvis browser checks matched current readings on the default interface and disconnected Wi-Fi at 360 and 1360 pixels. Both public lookups stayed disabled. Fixture checks covered invalid MAC input, persisted planning and theme state, one scheduled occurrence, restart, immediate restoration, cancellation, indexed and empty captures, the route gap and cited incident review. The quick interactive confirmation used a mocked terminal in unit tests. The fixture browser replay used the existing private file approval.
+- The first typecheck found an unguarded optional selection. Passing the selected interface to the link builder fixed it. The initial browser replay expected fallback mode while the active private inference service returned a cited assessment. The replay now verifies both distinct authorized reports and checks the rendered mode against the API response. No other services were stopped to force fallback.
+
+### Reproduce on this development worktree
+
+The browser exercise writes only to disposable fixture records and requires the pre-enrolled fixture and its private test login. Use the local [operator instructions](../native.md#plan-and-verify-a-mac-change) for real read-only observations.
+
+```sh
+cd ~/Downloads/SIEM-network-ops
+.local/ops start pg web ui worker
+.local/ops status
+source .local/env
+python -m unittest discover -s tests
+(cd services/django && PGUSER=ops_test python manage.py test --noinput)
+.local/manage check
+.local/manage makemigrations --check --dry-run
+.local/manage migrate --check
+ruff check services/django python_agent scripts tests ml services/ai
+ruff format --check services/django python_agent scripts tests ml services/ai
+(cd frontend && npm test && npm run typecheck && npm run lint && npm run build)
+.local/verify
+.local/ops start search
+SIEM_OPS_PLAN=yes SIEM_OPS_INCIDENTS=yes SIEM_OPS_FLOWS=yes SIEM_OPS_SIMULATION=yes SIEM_OPS_IMMEDIATE=yes SIEM_FIXTURE_STATE=.local/vm .local/browser
+```
+
+Results on Jarvis were 36 agent tests, 96 Django tests, 21 frontend tests and eight browser checks passed. TypeScript, production build, migration checks, Ruff and OpenAPI parsing with internal references passed. ESLint reported zero errors and eight pre-existing warnings in legacy components. Search and private inference were already running at the start of the follow-up. The host page reads stored observations. No persistent real endpoint collector, profile change, egress request or privileged helper was started.
+
+A separate export with `git archive 1dfd40a frontend` reused the installed dependencies and passed all four frontend commands without the two uncommitted UI edits. Vite flagged old Browserslist data. The light theme also fit the Host, Assessment Lab and Change planning views at 360 and 1360 pixels.

@@ -290,12 +290,13 @@ Use `feat/siem-network-ops-v1` in a separate worktree branched from verified Pha
 
 ### Startup and worker commands
 
-With the isolated environment sourced (`source .local/env` on Jarvis), verify database checks and manage the loopback services via `.local/ops` (which uses transient `systemd-run --user` units `siemops-{pg,web,ui,worker,search}`):
+On Jarvis the local launcher manages separate transient user services. Start the minimum set explicitly. The no-argument start also launches search and private inference in the current installation. These private launchers and credentials stay outside Git. Use the setup steps at the top of this guide on other machines.
 
 ```sh
-python services/django/manage.py check
-python services/django/manage.py migrate --check
-.local/ops start          # starts pg, web, ui, worker (search stays off)
+cd ~/Downloads/SIEM-network-ops
+.local/ops start pg web ui worker
+.local/manage check
+.local/manage migrate --check
 .local/ops status
 .local/ops start search   # optional: loopback OpenSearch (-Xms256m -Xmx256m)
 .local/ops stop search    # stop search when indexed flows/events are not needed
@@ -307,7 +308,26 @@ Equivalently, run the background worker directly outside web requests:
 python services/django/manage.py monitor_ops --watch
 ```
 
+### Plan and verify a MAC change
+
+Open [Host & Network](http://127.0.0.1:5187/host) in a separate browser profile for the isolated server. Select the interface by name. **Refresh** reloads the last stored agent report. The timestamp indicates its age. Expand **MAC history, IPv6 and public addresses** for the permanent, first and baseline readings. The existing enrollment remains stable.
+
+- **Plan MAC change** records the requested value, interface and time range. Check the time zone before saving. The generator supplies a candidate for the form only. The OS or router administrator remains responsible for real changes and recovery. Never treat a generated value as proof that it is available on the LAN.
+- **Maintenance windows** shows the last reading before the window, requested value and latest reading inside it. A match needs a real transition on the selected interface between the later of submission or start and the exclusive end. An expired window with no reading has no evidence of the result. A match is historical evidence, and the actor remains unknown. **Interface history** shows later changes.
+- **Open simulator** uses the fixed temporary profile. Follow [local approval](lab.md#request-a-simulation) to confirm one immediate test. **Schedule MAC simulation** creates a finite schedule. Approve it on the enrolled machine before the first due time using the command in **Schedules**. A missed occurrence stays missed. Never use a simulator result to verify a physical link.
+
+To submit a new read-only observation on this workstation, use the existing Jarvis state. Set `IFACE` to the exact link shown in the UI. Run once before and again during the window after any independently authorized local work. Health samples alone do not update identity history.
+
+```sh
+cd ~/Downloads/SIEM-network-ops
+.venv/bin/python -m python_agent.network --state .local/jarvis --interface "${IFACE:?Select the local interface}"
+```
+
+Wait for acknowledgement and choose **Refresh** on the host. A pinned planner filters the maintenance list to this interface. **All interfaces** opens the general scheduler. The sidebar keeps secondary queues under **More tools**. In **Network**, open **More views** for approvals, route hops, flow history, packet simulation and service alerts. On phones, use the single view selector.
+
 ### Operational commands
+
+Run the following commands from the repository root with the private Django environment active. On Jarvis use `source .local/env` in the operator shell. Keep this environment out of the frontend.
 
 ```sh
 # Fixture monitoring replay (rolls back without --fixture-agent)
@@ -324,7 +344,7 @@ python services/django/manage.py refresh_citation --source osv --workspace-id 1 
 
 # Reviewed host baseline inspection, approval, or withdrawal back to rules
 python services/django/manage.py review_baseline --workspace-id 1 --agent-id "$AGENT_UUID" --start "$START_ISO" --end "$END_ISO"
-python services/django/manage.py review_baseline --workspace-id 1 --agent-id "$AGENT_UUID" --approve "$VERSION"
+python services/django/manage.py review_baseline --workspace-id 1 --agent-id "$AGENT_UUID" --start "$START_ISO" --end "$END_ISO" --approve "$VERSION"
 python services/django/manage.py review_baseline --workspace-id 1 --agent-id "$AGENT_UUID" --withdraw "$VERSION"
 ```
 
@@ -338,7 +358,7 @@ SIEM_VERIFY_HOST=yes SIEM_TEST_LOGIN=.local/login.txt IFACE="$IFACE" python scri
 
 # Disposable end-to-end Playwright suite (enable optional flags as needed)
 SIEM_DISPOSABLE_TEST=yes SIEM_TEST_LOGIN=.local/login.txt SIEM_UI_PORT=5187 python scripts/ops_browser.py
-# Optional flags: SIEM_OPS_INCIDENTS=yes SIEM_OPS_FLOWS=yes SIEM_OPS_SIMULATION=yes SIEM_OPS_IMMEDIATE=yes SIEM_FIXTURE_STATE=.local/vm
+# Optional flags: SIEM_OPS_PLAN=yes SIEM_OPS_INCIDENTS=yes SIEM_OPS_FLOWS=yes SIEM_OPS_SIMULATION=yes SIEM_OPS_IMMEDIATE=yes SIEM_FIXTURE_STATE=.local/vm
 
 # Backup and full-table hash verification into a fresh isolated restore database
 SIEM_DISPOSABLE_TEST=yes bash scripts/check_ops_restore.sh
