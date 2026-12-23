@@ -85,6 +85,11 @@ export const message = (e: unknown) =>
     : "Cannot reach or verify the API. Try again.";
 
 export const api = {
+  async host() {
+    return z
+      .object({ agent: agent.nullable() })
+      .parse(await request("agents/host/")).agent;
+  },
   async me() {
     return session.parse(await request("auth/me/")).user;
   },

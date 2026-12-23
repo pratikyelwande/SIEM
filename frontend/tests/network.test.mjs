@@ -65,3 +65,15 @@ test("offline import keeps the XML file intact and enforces session CSRF", async
   });
   await request("network/workspaces/1/reports/", input);
 });
+
+test("host binding never guesses an enrollment", async (t) => {
+  const { api } = await import("../src/lib/api.ts");
+  const f = t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ agent: null }),
+  );
+  assert.equal(await api.host(), null);
+  f.mock.mockImplementation(async () =>
+    Response.json({ agent: { name: "device" } }),
+  );
+  await assert.rejects(api.host());
+});

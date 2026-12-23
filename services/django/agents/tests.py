@@ -131,3 +131,12 @@ class HostTests(TestCase):
         self.assertEqual(doc["event_type"], "linux.app.entry")
         self.assertNotIn("unsafe", str(doc))
         self.assertEqual(self.client.get(self.url).json()["daily"][-1]["events"], 1)
+
+    def test_explicit_host_honors_membership(self):
+        path = self.base + "host/"
+        with self.settings(SIEM_HOST_AGENT_ID=None):
+            self.assertIsNone(self.client.get(path).json()["agent"])
+        with self.settings(SIEM_HOST_AGENT_ID=self.pk):
+            self.assertEqual(self.client.get(path).json()["agent"]["id"], self.pk)
+            self.member.delete()
+            self.assertIsNone(self.client.get(path).json()["agent"])

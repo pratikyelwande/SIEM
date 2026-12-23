@@ -113,7 +113,7 @@ export default function Identity({
   const r = item?.current;
   const addresses = (family: string) =>
     r?.addresses
-      .filter((a) => a.private && a.family === family)
+      .filter((a) => a.family === family)
       .map((a) => a.value + " · " + a.scope)
       .join(", ") || "None observed";
   const fields =
@@ -123,13 +123,12 @@ export default function Identity({
           "First observed MAC": item.first_mac,
           "Active baseline MAC": item.baseline.mac,
           "Current MAC": r.mac,
-          "Private IPv4": addresses("IPv4"),
-          "Private IPv6": addresses("IPv6"),
-          "Other addresses":
-            r.addresses
-              .filter((a) => !a.private)
-              .map((a) => a.value + " · " + a.scope)
-              .join(", ") || "None observed",
+          "Assigned IPv4": addresses("IPv4"),
+          "Assigned IPv6": addresses("IPv6"),
+          "Baseline addresses":
+            item.baseline.addresses.map((a) => a.value).join(", ") ||
+            "None observed",
+          Interface: item.name,
           "Default gateways": r.gateways.join(", ") || "None observed",
           "IPv4 profile": mode[r.ipv4_mode],
           "IPv6 profile": mode[r.ipv6_mode],
@@ -191,7 +190,9 @@ export default function Identity({
         <>
           <p className="text-zinc-400 break-words">
             {item.source === "fixture" ? "Fixture · " : ""}Link {r.state} ·{" "}
-            {date(r.observed)} {!item.can_manage && " · Addresses masked"}
+            Observed {date(r.observed)}{" "}
+            {Date.now() - Date.parse(r.observed) > 300000 && " · Stale reading"}{" "}
+            {!item.can_manage && " · Addresses masked"}
           </p>
           {workspace ? (
             <p className="break-all">

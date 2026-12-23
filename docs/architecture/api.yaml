@@ -3,6 +3,18 @@ info: {title: SIEM application API, version: 1.0.0}
 servers: [{url: /api/v1}]
 security: [{session: []}]
 paths:
+  /agents/host/:
+    get:
+      responses:
+        "200":
+          description: Operator-pinned host visible to the current member or null.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [agent]
+                properties:
+                  agent: {nullable: true, allOf: [{$ref: "#/components/schemas/Agent"}]}
   /auth/csrf/:
     get:
       security: []

@@ -34,6 +34,7 @@ routes = [
     path("auth/me/", accounts.me),
     path("auth/logout/", accounts.logout),
     path("agents/", agents.listing),
+    path("agents/host/", agents.host),
     path("agents/register/", agents.register),
     path("agents/<uuid:pk>/", agents.detail),
     path("agents/<uuid:pk>/rotate/", agents.credential, {"action": "rotate"}),

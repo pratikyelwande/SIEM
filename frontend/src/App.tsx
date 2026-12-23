@@ -12,6 +12,7 @@ const Overview = lazy(() => import("./pages/Overview"));
 const Settings = lazy(() => import("./pages/Settings"));
 const Models = lazy(() => import("./pages/Models"));
 const Lab = lazy(() => import("./pages/Lab"));
+const HostNetwork = lazy(() => import("./pages/HostNetwork"));
 const HostHealth = lazy(() => import("./pages/HostHealth"));
 const Agents = lazy(() => import("./pages/Agents"));
 const NetworkAnalyst = lazy(() => import("./pages/NetworkAnalyst"));
@@ -70,6 +71,7 @@ export default function App() {
             <Route path="/settings" element={<Settings />} />
             <Route path="/agents/:id/lab" element={<Lab />} />
             <Route path="/agents/:id/health" element={<HostHealth />} />
+            <Route path="/host" element={<HostNetwork />} />
             <Route path="/agents" element={<Agents />} />
             <Route path="/events" element={<Events />} />
             <Route path="/network" element={<Network />} />

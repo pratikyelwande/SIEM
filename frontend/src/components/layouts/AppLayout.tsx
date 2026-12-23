@@ -21,6 +21,7 @@ import {
   LogOut,
   Menu,
   Monitor,
+  Server,
   Network,
   PanelLeft,
   Search,
@@ -65,6 +66,7 @@ const groups = [
   {
     label: "Infrastructure",
     items: [
+      ["/host", "Host & Network", Server],
       ["/agents", "Agents", Monitor],
       ["/network", "Network", Network],
       ["/advisories", "Advisories", BookOpen],
