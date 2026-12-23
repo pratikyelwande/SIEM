@@ -286,7 +286,7 @@ Use `feat/siem-network-ops-v1` in a separate worktree branched from verified Pha
 
 - Pin the SIEM server's existing enrolled UUID via `SIEM_HOST_AGENT_ID` in the backend environment only (empty by default; never inferred from IP or hostname). Do not issue a second identity for Jarvis.
 - Public egress checks stay disabled unless explicitly enabled locally. OpenVPN status is read-only and requires a preconfigured, approved profile; browser controls never elevate privileges, connect/disconnect VPNs, run scans, or alter MAC/IP settings.
-- Seven additive migrations apply after the 30 Phase 12 baseline migrations (37 total): `advisories.0002_citation_freshness`, `agents.0003_monitoring`, `agents.0004_baseline_review`, `detection.0002_monitoring`, `incidents.0002_reviewed_outcomes`, `network.0006_assessment_context`, and `network.0007_requested_profile`.
+- Eight additive migrations apply after the 30 Phase 12 baseline migrations (38 total): `advisories.0002_citation_freshness`, `advisories.0003_citation_affected`, `agents.0003_monitoring`, `agents.0004_baseline_review`, `detection.0002_monitoring`, `incidents.0002_reviewed_outcomes`, `network.0006_assessment_context`, and `network.0007_requested_profile`.
 
 ### Startup and worker commands
 
@@ -317,7 +317,10 @@ SIEM_DISPOSABLE_TEST=yes python services/django/manage.py ops_fixture --workspac
 # Offline advisory enrichment and explicit public citation refresh (offline by default)
 python services/django/manage.py enrich_ops --workspace-id 1
 python services/django/manage.py refresh_citation --source osv --workspace-id 1 --cve CVE-XXXX-YYYY
-# Add --allow-public-refresh only when approved for minimal product/package identifiers
+# Add --allow-public-refresh only when approved for minimal identifiers:
+#   NVD CPE query:  --source nvd --cpe cpe:2.3:a:vendor:product:version:*:*:*:*:*:*:* --allow-public-refresh
+#   OSV query:      --source osv --package NAME --pkg-version VERSION --ecosystem ECOSYSTEM --allow-public-refresh
+# Background worker retry_due() also stays off unless SIEM_ALLOW_PUBLIC_ENRICHMENT=yes.
 
 # Reviewed host baseline inspection, approval, or withdrawal back to rules
 python services/django/manage.py review_baseline --workspace-id 1 --agent-id "$AGENT_UUID" --start "$START_ISO" --end "$END_ISO"

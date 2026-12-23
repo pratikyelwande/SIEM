@@ -259,6 +259,24 @@ paths:
                             ingested_at_utc: {type: string, format: date-time}
         '404': {description: Agent hidden or absent}
         '503': {description: Search unavailable or incomplete}
+  /findings/:
+    get:
+      description: Workspace-scoped unified finding projection merging RuleEvidence and unlinked ServiceFindings, separating unexpected exposure from vulnerability match.
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {name: kind, in: query, schema: {type: string, enum: [unexpected_exposure, vulnerability_match, resource_anomaly, log_anomaly, identity_change]}}
+        - {name: enrichment, in: query, schema: {type: string}}
+      responses:
+        '200':
+          description: Unified paged findings with deduplicated occurrence counts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [count, results]
+                properties:
+                  count: {type: integer, minimum: 0}
+                  results: {type: array, maxItems: 25, items: {type: object}}
   /scoring-jobs/:
     get:
       description: Workspace members. Latest jobs first, 25 per page. Counts ignore the state filter.
@@ -375,9 +393,14 @@ paths:
                 required: [incident, alert, agent, workspace, mode, observed, confidence, observation, reason, uncertainty, next_step, runbook, events, samples, reports, enrichment, advisories]
                 properties:
                   mode: {type: string, enum: [evidence_only]}
+                  rag_mode: {type: string}
+                  detector: {type: string}
                   confidence: {type: string, enum: [low, medium, high]}
                   events: {type: array, minItems: 1, maxItems: 8, items: {type: string, format: uuid}}
                   samples: {type: array, maxItems: 91, items: {type: string, format: uuid}}
+                  corroborating: {type: array, items: {type: string, format: uuid}}
+                  runbook_citations: {type: array, items: {type: object}}
+                  advisory_citations: {type: array, items: {type: object}}
                   reports: {type: object, nullable: true, required: [asset, before, after]}
                   advisories:
                     type: array
@@ -1428,6 +1451,19 @@ components:
         source: {type: string, enum: [fixture, linux.network]}
         can_manage: {type: boolean}
         first_mac: {type: string, nullable: true}
+        vpn_transition:
+          nullable: true
+          type: object
+          required: [before_observed, before_state, before_addresses, before_public, after_observed, after_state, after_addresses, after_public]
+          properties:
+            before_observed: {type: string, format: date-time}
+            before_state: {type: string, enum: [unknown, connected, disconnected]}
+            before_addresses: {type: array, maxItems: 16, items: {type: string}}
+            before_public: {type: object, required: [ipv4, ipv6], properties: {ipv4: {$ref: '#/components/schemas/EgressCheck'}, ipv6: {$ref: '#/components/schemas/EgressCheck'}}}
+            after_observed: {type: string, format: date-time}
+            after_state: {type: string, enum: [unknown, connected, disconnected]}
+            after_addresses: {type: array, maxItems: 16, items: {type: string}}
+            after_public: {type: object, required: [ipv4, ipv6], properties: {ipv4: {$ref: '#/components/schemas/EgressCheck'}, ipv6: {$ref: '#/components/schemas/EgressCheck'}}}
         original: {$ref: '#/components/schemas/IdentityReading'}
         baseline: {$ref: '#/components/schemas/IdentityReading'}
         current: {$ref: '#/components/schemas/IdentityReading'}
@@ -1992,6 +2028,9 @@ components:
         rule_f1: {type: number}
         rule_false_alerts: {type: integer}
         predicted_alerts: {type: integer}
+        detection_delay_seconds: {type: number, nullable: true}
+        eval_cpu_ms: {type: number}
+        max_rss_kib: {type: integer}
         confirmed: {$ref: '#/components/schemas/ClassMetrics'}
         false_positive: {$ref: '#/components/schemas/ClassMetrics'}
         hosts:

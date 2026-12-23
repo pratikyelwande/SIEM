@@ -19,9 +19,10 @@ Live-verified means compared with a local reading on Jarvis. Fixture-only includ
 
 ## Schema migrations
 
-Seven additive migrations applied on top of the 30 Phase 12 baseline migrations (37 total):
+Eight additive migrations applied on top of the 30 Phase 12 baseline migrations (38 total):
 
 - `advisories.0002_citation_freshness`
+- `advisories.0003_citation_affected`
 - `agents.0003_monitoring`
 - `agents.0004_baseline_review`
 - `detection.0002_monitoring`
@@ -29,23 +30,33 @@ Seven additive migrations applied on top of the 30 Phase 12 baseline migrations 
 - `network.0006_assessment_context`
 - `network.0007_requested_profile`
 
+## Plan-alignment additions (post-`626b86c`)
+
+Closed every code-level deviation from the original specification without touching live interfaces, external APIs, or `~/Downloads/SIEM`:
+
+1. **Host & VPN panel**: `VPN connection` is now directly visible on `/host` and agent identity panels (not collapsed), displays paired `vpn_transition` before/after public egress (server-masked for analysts, never inferred or promised across split tunnels), and separates MAC and LAN IP values in the simulator preview.
+2. **CPE parsing & route mini-map**: `network.reports` validates and stores Nmap `<cpe>` tags (2.2/2.3, masked for analysts). `Topology` renders a source → gateway → hop → destination mini-map without inventing edges across unanswered hops alongside the keyboard-accessible list view. `NetworkTabs` adds `Route Hops & Packet Flow` companions beside `Assessment`.
+3. **Offline health buffer, backoff & SQLi patterns**: `python_agent.health` keeps a bounded FIFO `health_pending` table (`HEALTH_CAPACITY = 200`, migrating any legacy `health.pending` row) with capped exponential backoff and jitter. `python_agent.collector` matches redacted SQL-injection-like patterns (`UNION SELECT`, boolean tautologies, DDL/DML stacks, time-delay functions, `information_schema.`) without storing payloads, and `detection.operations` links corroborating event IDs.
+4. **Unified findings & NVD/OSV range matching**: added `GET /api/v1/findings/` and `/findings` merging `RuleEvidence` and unlinked `ServiceFinding` rows with deduplicated counts, separating `unexpected_exposure` from `vulnerability_match`. `advisories.feeds` caches NVD CPE affected ranges and OSV package ranges; `advisories.enrichment` prefers vendor/distro `VendorReview` backports and falls back only to cached ranges (never port number alone). `refresh_citation` adds opt-in `--cpe` and `--package`/`--pkg-version`/`--ecosystem`; `retry_due()` stays strictly offline unless `SIEM_ALLOW_PUBLIC_ENRICHMENT=yes`.
+5. **Grouped incident timelines, local RAG & evaluation cost metrics**: `incidents.correlation` groups `ops-v1` alerts on the same agent and 30-min UTC bucket onto one incident timeline (legacy detectors unchanged). `incidents.brief` serves any grouped alert via `?alert=`, retrieves vetted local sections from `knowledge/ops_runbooks.json`, and attaches cached advisory citation metadata marked `untrusted=True` without echoing raw third-party prose. `ml/continuous.py` and `review_baseline.py` report detection delay, evaluation CPU ms, and peak RSS (kept outside the deterministic hashed `version` digest in `review_baseline.py`).
+
 ## Verification results
 
-Recorded logs live under `.local/logs/` (untracked). Results from the final code (`bcd1339` plus contract/doc updates):
+Latest verification results after the plan-alignment additions:
 
 | Check | Source / command | Outcome |
 |---|---|---|
-| Agent tests | `.local/logs/queue-agent` (`python -m unittest discover -s tests`) | **33 passed** (0.625 s) |
-| Django tests + smoke | `.local/logs/queue-web` (`manage.py test`) | **90 passed** (22.373 s); system check clean; smoke commands passed |
-| Frontend tests, types, lint, build | `.local/logs/queue-ui` (`npm test && npm run typecheck && npm run lint && npm run build`) | **19 passed**, `tsc -b` clean, ESLint **0 errors / 8 baseline warnings**, Vite production build passed (7.52 s) |
-| ML & RAG tests | `.local/logs/ml` | **16 passed**, 2 Starlette deprecation warnings (15.29 s) |
-| Python lint & format | `ruff check` & `ruff format --check` (`services/django python_agent scripts tests ml services/ai`) | All checks passed; 164 files already formatted |
-| Migrations & diff hygiene | `makemigrations --check --dry-run`, `migrate --check`, `git diff --check b209174` | No changes detected; 37 migrations applied; no whitespace issues |
-| OpenAPI contract | `docs/architecture/api.yaml` (`yaml.safe_load` + `$ref` check via `ai-env`) | Valid YAML; **55 paths, 70 schemas, 216 `$ref`s resolved** |
-| Jarvis live host checks | `.local/logs/primary`, `.local/logs/wifi` (`scripts/verify_ops_host.py`) | Both active default link and disconnected Wi-Fi **PASS** against `ip` and `nmcli` at 360 and 1360 px; egress disabled |
-| Browser E2E (with flows & simulators) | `.local/logs/flows-browser` (`scripts/ops_browser.py`) | **7/7 PASS** (fixture comparison, indexed flows & empty capture, packet sim/route map/review, incidents & monitoring, scheduled VM sim/rollback/restart, immediate dry run/rollback/cancellation, VPN prerequisites & planning) |
-| Browser E2E (after queue reporting, search off) | `.local/logs/queue-browser` (`scripts/ops_browser.py`) | **4/4 PASS** (comparison, route/packet/finding/review, incidents & monitoring, VPN/planning/pinned simulator preview) |
-| Backup & restore | `scripts/check_ops_restore.sh` (`.local/ops-backup.WFY6tJAp/dev.dump` → `ops_restore_20261223041856_343326`) | Verified **57 public tables** match between `ops_dev` and restored DB |
+| Agent tests | `python -m unittest discover -s tests` | **35 passed** (1.723 s) |
+| Django tests + smoke | `cd services/django && PGUSER="$(id -un)" python manage.py test --noinput` | **95 passed** (27.439 s); system check clean; smoke commands passed |
+| Frontend tests, types, lint, build | `cd frontend && npm test && npm run typecheck && npm run lint && npm run build` | **19 passed**, `tsc -b` clean, ESLint **0 errors / 8 baseline warnings**, Vite production build passed (14.54 s) |
+| ML & RAG tests | `pytest -q ml/tests/test_rag.py ml/tests/test_continuous.py` | **16 passed**, 2 Starlette deprecation warnings (40.65 s) |
+| Python lint & format | `ruff check` & `ruff format --check` (`services/django python_agent scripts tests ml services/ai`) | All checks passed |
+| Migrations & diff hygiene | `makemigrations --check --dry-run`, `migrate --check` | No changes detected; 38 migrations applied |
+| OpenAPI contract | `docs/architecture/api.yaml` (`yaml.safe_load` + `$ref` check via `ai-env`) | Valid YAML; **56 paths, 70 schemas, 221 `$ref`s resolved** |
+| Jarvis live host check | `.local/verify` (`scripts/verify_ops_host.py`) | Wi-Fi interface **PASS** against `ip` and `nmcli` at 360 and 1360 px; egress disabled |
+| Browser E2E (search off, full flags) | `SIEM_OPS_INCIDENTS=yes SIEM_OPS_SIMULATION=yes SIEM_OPS_IMMEDIATE=yes python scripts/ops_browser.py` | **6/6 PASS** (comparison, route/packet/finding/review, incidents & `/findings` & monitoring, scheduled VM sim/rollback/restart, immediate dry run/rollback/cancellation, VPN panel & planning) |
+| Earlier indexed-flow browser check | `.local/logs/flows-browser` (prior to plan-alignment commit, with search on) | **7/7 PASS** (includes indexed flow history and empty capture) |
+| Backup & restore | `SIEM_DISPOSABLE_TEST=yes bash scripts/check_ops_restore.sh` (`.local/ops-backup.WhLOsZJJ/dev.dump` → `ops_restore_20261223050204_358859`) | **Matched 57 public tables** byte-for-byte between `ops_dev` and restored DB |
 
 ## Jarvis performance measurements (search off vs on)
 
