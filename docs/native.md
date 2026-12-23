@@ -1,6 +1,6 @@
 # Native Linux developer runbook
 
-Use the ai-siem-v3-expanded branch. The old Express launchers, Java, MongoDB, Go and Docker directories are historical. Do not run them. This is a local development configuration. Bind only to loopback and use synthetic inputs until you have approved storage, retention and access controls.
+Start with the [v3 quick start on main](../README.md#quick-start). The old Express launchers, Java, MongoDB, Go and Docker directories are historical. Do not run them. This is a local development configuration. Bind only to loopback and use synthetic inputs until you have approved storage, retention and access controls.
 
 ## Accounts and registry
 
@@ -195,7 +195,7 @@ python -m python_agent.health --interface wlan0
 python -m python_agent.health --interface wlan0 --watch
 ```
 
-Watch mode waits 60 seconds between samples. Ctrl+C stops the local process. Each run retries one retained sample before reporting new health data. Interface counters measure OS totals. Rates need two samples from the same interface on one page within ten minutes, with nondecreasing counters. Visible TCP and process counts depend on OS permissions. The agent never sends process arguments. Missing Wi-Fi levels, default routes, TCP counts or router exports stay unknown.
+Watch mode uses the agent’s one- or five-minute monitoring policy and backs off after connection failures. Ctrl+C stops the local process. The collector retains a bounded queue of unacknowledged samples. Interface counters measure OS totals. Rates need two samples from the same interface on one page within ten minutes, with nondecreasing counters. Visible TCP and process counts depend on OS permissions. The agent never sends process arguments. Missing Wi-Fi levels, default routes, TCP counts or router exports stay unknown.
 
 Only add `--check-internet` with approval to contact Google's connectivitycheck.gstatic.com over HTTPS. The fixed request uses the chosen interface, a three-second curl timeout and no credentials. Latency includes DNS, TLS and server response. A failed check cannot establish a complete internet outage. No external service is contacted for connectivity by default.
 
@@ -220,3 +220,178 @@ The optional browser replay uses disposable local stores and an in-memory simula
 ## Phase 10 · Managed training
 
 Follow the [managed training guide](learning.md) for PostgreSQL migration, the private artifact directory, the CPU worker, simulation and release recovery. Use **Models** to manage one workspace and family at a time. Training starts disabled. The worker runs outside the web server. A passing candidate still needs explicit admin approval.
+
+## Phase 12 operator workflow
+
+Phase 12 is included in `main`. The private transfer steps below apply only to the original incremental bundle based on `d410b20`. Skip to [local development](#local-development) for a normal clone. Never replace a dirty checkout. Keep the existing laptop state and production databases separate. The core needs CPython 3.12, PostgreSQL 16, Node 24 and npm 11. There are no new runtime packages for Phase 12. The old launch scripts do not start this architecture.
+
+### Private transfer to Jarvis
+
+If receiving the private incremental bundle from the cloud checkout, inspect `git status -sb`, `git log -3 --oneline` and `git worktree list` on Jarvis first. In a repository containing the verified base object, set `BUNDLE` to the securely transferred bundle. Check the base, bundle and branch tip without merging. If the destination branch or directory exists, inspect it before going further. These instructions use a fresh working directory.
+
+```sh
+git rev-parse --verify 'd410b20^{commit}'
+git bundle verify "$BUNDLE"
+git bundle list-heads "$BUNDLE"
+git fetch "$BUNDLE" refs/heads/feat/phase-12-network-visibility:refs/heads/feat/phase-12-network-visibility
+git worktree add ../siem-phase12 feat/phase-12-network-visibility
+cd ../siem-phase12
+git status -sb
+git merge-base --is-ancestor d410b20 HEAD
+```
+
+### Local development
+
+Follow Accounts and registry above with a fresh development login and a new database such as `siem12_dev`. Verify the actual database, role and version before reviewing the migration plan. Never reuse a production database, existing agent directory or index. Do not install missing system dependencies, expose ports or change firewall settings as part of this workflow. In both local application shells set the same backend port, for example `export SIEM_DJANGO_PORT=18012`. Keep secrets exclusively in the backend environment.
+
+```sh
+psql -Atc 'select current_database(), current_user, version()'
+python services/django/manage.py check
+python services/django/manage.py migrate --plan
+```
+
+For an existing v3 development copy the expected additions are network migrations 0003, 0004 and 0005. Verify the plan, backup and role before applying it. A new empty database also needs all earlier schema migrations.
+
+```sh
+python services/django/manage.py migrate --noinput
+python services/django/manage.py migrate --check
+python services/django/manage.py runserver 127.0.0.1:18012
+```
+
+In the frontend shell use `cd frontend && npm ci --ignore-scripts && npm run dev -- --host 127.0.0.1 --strictPort`. Use http://127.0.0.1:5173 and create an account. Grant the verified operator admin access locally. Set a new private directory in `STATE`. Run `python -m python_agent --state "$STATE" --identity`. Register the UUID under Agents. Then run `python -m python_agent --state "$STATE" --enroll http://127.0.0.1:18012` and enter the credential privately. Use that state for all subsequent commands.
+
+### Acceptance sequence
+
+1. Follow [Jarvis identity verification](network.md#phase-12a--verify-identity-on-jarvis) without touching link configuration. Compare with local readings and record a redacted pass or exact mismatch. Egress remains disabled.
+2. In a lab workspace approve a single exact owned asset. Follow [operator reports](network.md#phase-12b--operator-reports) to import the first report. Open the agent card and then the Network page. Import the second authorized report. The alert demonstration needs an explicit closed → open transition on the same protocol and port. No transition means no such alert.
+3. Open Network map → Open service alerts → Inspect evidence → Compare reports. Follow both dated sources. Return to the finding and open Review with AI Analyst. Try both supported questions. Leave private generation off for a lower-memory evidence-only run.
+4. Run [local scheduling](lab.md#phase-12d--maintenance-and-scheduling) separately. Verify one read-only inventory receipt and one in-memory simulation. Confirm the simulation label and compare the three simulation readings. Test cancellation and loss of authorization only in a disposable workspace.
+5. Start OpenSearch only for indexed search or flow verification. Follow the existing event and flow bootstrap guides using isolated storage. A fresh authorized export and the existing operator-supplied adapter are prerequisites for live route and flow validation. No browser action performs these measurements.
+
+### Disposable regression and rollback
+
+Use a separate development database, test role and empty disposable event and flow indexes. Bootstrap both mappings and keep competing workers stopped. Run Django test discovery from `services/django`. With unconfigured model credentials and a Playwright interpreter that can launch Chromium, run the command below from the repository root. The child `python` must resolve the backend dependencies. The script creates its own fixture accounts, generates two temporary reports in memory, invokes only the simulator and fixture checks, and downgrades its own test membership.
+
+```sh
+SIEM_DISPOSABLE_TEST=yes SIEM_PHASE12_TEST=yes python scripts/smoke_replay.py
+```
+
+Inspect [network retention](network.md#phase-12e--findings-and-retention) before collecting personal data. For rollback, stop the schedule worker and application writers, preserve the local journal and both stores, and restore a matching backup into an isolated database with the earlier application. Do not reverse migrations against evidence. No version of this runbook requires public access, model promotion or a network configuration change.
+
+## Network operations operator runbook
+
+The network operations workflow is included in `main`. For a fresh clone, follow [Accounts and registry](#accounts-and-registry). The Jarvis examples describe the existing `feat/siem-network-ops-v1` worktree and its private launchers. Keep previous agent state and existing services intact. On Jarvis, the isolated development stack uses its own PostgreSQL 16 Unix socket (`15445`, database `ops_dev`, role `ops_app`), Django on `127.0.0.1:18014`, Vite on `127.0.0.1:5187`, the bounded background worker (`monitor_ops --watch`), and optional OpenSearch on `127.0.0.1:19214`.
+
+### Configuration and migrations
+
+- Pin the SIEM server's existing enrolled UUID via `SIEM_HOST_AGENT_ID` in the backend environment only (empty by default; never inferred from IP or hostname). Do not issue a second identity for Jarvis.
+- Public egress checks stay disabled unless explicitly enabled locally. OpenVPN status is read-only and requires a preconfigured, approved profile; browser controls never elevate privileges, connect/disconnect VPNs, run scans, or alter MAC/IP settings.
+- Eight additive migrations apply after the 30 Phase 12 baseline migrations (38 total): `advisories.0002_citation_freshness`, `advisories.0003_citation_affected`, `agents.0003_monitoring`, `agents.0004_baseline_review`, `detection.0002_monitoring`, `incidents.0002_reviewed_outcomes`, `network.0006_assessment_context`, and `network.0007_requested_profile`.
+
+### Startup and worker commands
+
+On Jarvis the local launcher manages separate transient user services. Start the minimum set explicitly. The no-argument start also launches search and private inference in the current installation. These private launchers and credentials stay outside Git. Use the setup steps at the top of this guide on other machines.
+
+```sh
+cd ~/Downloads/SIEM-network-ops
+.local/ops start pg web ui worker
+.local/manage check
+.local/manage migrate --check
+.local/ops status
+.local/ops start search   # optional: loopback OpenSearch (-Xms256m -Xmx256m)
+.local/ops stop search    # stop search when indexed flows/events are not needed
+```
+
+Equivalently, run the background worker directly outside web requests:
+
+```sh
+python services/django/manage.py monitor_ops --watch
+```
+
+### Review ports by IP
+
+Open [Assessment Lab](http://127.0.0.1:5187/assessment) as a workspace administrator. **Port review** opens the first active host on the current page. Select a host on the left or enter one approved IPv4 or IPv6 address in **Target IP** and click **Review ports**. Change **Profile** to filter the selected report in place. **Clear** removes the target and results from the screen.
+
+- **Ports / Hosts** shows port, protocol, observed state, service, reported product and version, and the change from the preceding report. The state counts above the table cover the whole report. Select **Services** to narrow the displayed page to one service.
+- **Report output** shows the same filtered page as normalized text with earlier and selected observations. The importer discards raw XML and command lines.
+- **Host details** shows context, source, coverage, observation time and any reported OS estimate. **Reports** opens earlier imports by observation time. Choose **Compare reports** for a custom comparison.
+- **Topology** shows recent workspace evidence across hosts. The network map can include other destinations.
+
+Use the arrow keys to move between tabs. On narrow screens, use **Browse hosts and services** to expand the list and the **Assessment view** menu for imports, simulation and related network views.
+
+The lookup uses the most recent observation time in the current approval’s imported Nmap XML reports. It sends no traffic to the asset. For an empty history, use **Import Nmap XML** and select the matching approved asset. For an unknown or retired address, check the workspace and **Asset approvals**. Analysts have masked report history without the address lookup.
+
+On the isolated demonstration workspace, the fixture at `192.0.2.20` has two reports. **Newly open ports** shows TCP 80, **Confirmed closures** shows TCP 22 and **Unobserved ports** shows TCP 8080. The last result means the second report omitted the port.
+
+### Plan and verify a MAC change
+
+Open [Host & Network](http://127.0.0.1:5187/host) in a separate browser profile for the isolated server. Select the interface by name. **Refresh** reloads the last stored agent report. The timestamp indicates its age. Expand **MAC history, IPv6 and public addresses** for the permanent, first and baseline readings. The existing enrollment remains stable.
+
+- **Plan MAC change** records the requested value, interface and time range. Check the time zone before saving. The generator supplies a candidate for the form only. The OS or router administrator remains responsible for real changes and recovery. Never treat a generated value as proof that it is available on the LAN.
+- **Maintenance windows** shows the last reading before the window, requested value and latest reading inside it. A match needs a real transition on the selected interface between the later of submission or start and the exclusive end. An expired window with no reading has no evidence of the result. A match is historical evidence, and the actor remains unknown. **Interface history** shows later changes.
+- **Simulate MAC now** opens a single in-memory test. Select **Request one simulation** and follow [local approval](lab.md#request-a-simulation). The test runs after confirmation and creates no schedule. Reopen the dialog for pending requests or choose **All tests and history** to inspect older receipts.
+- **Schedule MAC simulation** creates a finite schedule. Approve it on the enrolled machine before the first due time using the command in **Schedules**. A missed occurrence stays missed. Never use a simulator result to verify a physical link.
+
+To submit a new read-only observation on this workstation, use the existing Jarvis state. Set `IFACE` to the exact link shown in the UI. Run once before and again during the window after any independently authorized local work. Health samples alone do not update identity history.
+
+```sh
+cd ~/Downloads/SIEM-network-ops
+.venv/bin/python -m python_agent.network --state .local/jarvis --interface "${IFACE:?Select the local interface}"
+```
+
+Wait for acknowledgement and choose **Refresh** on the host. A pinned planner filters the maintenance list to this interface. **All interfaces** opens the general scheduler. The sidebar keeps secondary queues under **More tools**. In **Network**, open **More views** for approvals, route hops, flow history, packet simulation and service alerts. On phones, use the single view selector.
+
+### Operational commands
+
+Run the following commands from the repository root with the private Django environment active. On Jarvis use `source .local/env` in the operator shell. Keep this environment out of the frontend.
+
+```sh
+# Fixture monitoring replay (rolls back without --fixture-agent)
+SIEM_DISPOSABLE_TEST=yes python services/django/manage.py ops_fixture --workspace-id 1 --interval 60
+SIEM_DISPOSABLE_TEST=yes python services/django/manage.py ops_fixture --workspace-id 1 --fixture-agent "$VM_UUID" --interval 300
+
+# Offline advisory enrichment and explicit public citation refresh (offline by default)
+python services/django/manage.py enrich_ops --workspace-id 1
+python services/django/manage.py refresh_citation --source osv --workspace-id 1 --cve CVE-XXXX-YYYY
+# Add --allow-public-refresh only when approved for minimal identifiers:
+#   NVD CPE query:  --source nvd --cpe cpe:2.3:a:vendor:product:version:*:*:*:*:*:*:* --allow-public-refresh
+#   OSV query:      --source osv --package NAME --pkg-version VERSION --ecosystem ECOSYSTEM --allow-public-refresh
+# Background worker retry_due() also stays off unless SIEM_ALLOW_PUBLIC_ENRICHMENT=yes.
+
+# Reviewed host baseline inspection, approval, or withdrawal back to rules
+python services/django/manage.py review_baseline --workspace-id 1 --agent-id "$AGENT_UUID" --start "$START_ISO" --end "$END_ISO"
+python services/django/manage.py review_baseline --workspace-id 1 --agent-id "$AGENT_UUID" --start "$START_ISO" --end "$END_ISO" --approve "$VERSION"
+python services/django/manage.py review_baseline --workspace-id 1 --agent-id "$AGENT_UUID" --withdraw "$VERSION"
+```
+
+Local scheduling (`python -m python_agent.schedule`) and immediate simulator approval (`python -m python_agent.lab`) keep their existing local confirmation prompts and fixed simulator bounds described in [lab.md](lab.md#phase-12d--maintenance-and-scheduling). Model training stays off by default, uses `time-host-frozen-v2` (whole-machine holdout plus rule comparison), and requires human review plus pinned reload for any promotion or rollback; see [learning.md](learning.md#data-and-model-card).
+
+### Verification and backup/restore
+
+```sh
+# Read-only Jarvis interface comparison against ip/nmcli (egress disabled)
+SIEM_VERIFY_HOST=yes SIEM_TEST_LOGIN=.local/login.txt IFACE="$IFACE" python scripts/verify_ops_host.py
+
+# Disposable end-to-end Playwright suite (enable optional flags as needed)
+SIEM_DISPOSABLE_TEST=yes SIEM_TEST_LOGIN=.local/login.txt SIEM_UI_PORT=5187 python scripts/ops_browser.py
+# Optional flags: SIEM_OPS_PLAN=yes SIEM_OPS_INCIDENTS=yes SIEM_OPS_FLOWS=yes SIEM_OPS_SIMULATION=yes SIEM_OPS_IMMEDIATE=yes SIEM_FIXTURE_STATE=.local/vm
+
+# Backup and full-table hash verification into a fresh isolated restore database
+SIEM_DISPOSABLE_TEST=yes bash scripts/check_ops_restore.sh
+
+# Search-on latency/memory rehearsal (starts and stops siemops-search automatically)
+.local/search-test
+```
+
+### Final demo walkthrough
+
+1. Open `/host` (**Host & Network**) to inspect Jarvis's live read-only identity card with the pre-existing UUID and public egress disabled.
+2. Open `/agents` and select **Fixture · Linux VM** (labeled fixture) to inspect monitoring interval, endpoint log queue, index/scoring stages, and thresholds.
+3. Open **Network → Asset approvals → Services**, import the second authorized synthetic report, and confirm the newly open port, confirmed closure, unobserved port, and duplicate rejection.
+4. Open **Network map** (and **Packet simulator** / **Flow history** when search is on), follow **Open service alerts → Inspect evidence → Review service incident → Ask AI Analyst** to inspect cited evidence-only guidance and missing-version CVE abstention.
+5. Trigger or inspect a fixture resource anomaly (`cpu_spike` / `memory_sustained`), open the incident timeline, and review its cited evidence-only explanation.
+6. Separately open **VPN connection** on `/host` (showing read-only prerequisites) and **Change planning** / **Lab** to preview **Plan MAC change** and **Schedule MAC simulation** on the fixture VM. No live interface change or external probe is needed.
+
+### Safety and rollback
+
+Keep all dev servers on loopback. Never commit secrets, dumps, agent state, or raw captures. To roll back, stop `siemops-worker`, `siemops-ui`, `siemops-web`, and optional `siemops-search`, keep `.local/pgdata` and `.local/ops-backup.*`, and restore the verified dump into an isolated database alongside the previous commit (`b209174`). Do not reverse migrations over evidence.

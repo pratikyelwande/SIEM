@@ -69,8 +69,11 @@
 .surface {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 14px;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);
   min-width: 0;
+  animation: enter 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .metrics,
 .analysis-grid {
@@ -82,19 +85,30 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  padding: 19px 21px;
-  gap: 4px;
-  color: #d1d1d7;
-  font-size: 14px;
+  padding: 20px 22px;
+  gap: 5px;
+  color: #cbd5e1;
+  font-size: 13.5px;
   transition:
-    background 0.18s,
-    border-color 0.18s,
-    transform 0.18s;
+    background 0.2s ease,
+    border-color 0.2s ease,
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.22s ease;
 }
 .metric:hover {
-  background: #19191c;
-  border-color: #46464b;
-  transform: translateY(-2px);
+  background: var(--surface-elevated);
+  border-color: rgba(94, 234, 212, 0.34);
+  transform: translateY(-3px);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.32), 0 0 0 1px rgba(94, 234, 212, 0.12);
+}
+.metric:nth-child(2) {
+  animation-delay: 45ms;
+}
+.metric:nth-child(3) {
+  animation-delay: 90ms;
+}
+.metric:nth-child(4) {
+  animation-delay: 135ms;
 }
 .metric svg {
   color: var(--dim);

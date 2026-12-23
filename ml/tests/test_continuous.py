@@ -35,6 +35,8 @@ def test_real_candidate_reload(family):
     out = train(snap)
     assert out["card"]["loss"] and out["card"]["peak_mb"] > 0
     assert out["candidate"]["fresh"]["n"] == 20
+    assert out["candidate"]["fresh"]["rule_false_alerts"] == 10
+    assert 0 <= out["candidate"]["fresh"]["predicted_alerts"] <= 20
     assert out["candidate"]["holdout"]["confirmed"]["support"] > 0
     assert (
         restore(out["artifact"], 1, family, "synthetic")(PROBE) == out["card"]["probe"]
@@ -126,3 +128,26 @@ def test_only_authenticated_pinned_scoring(monkeypatch, tmp_path):
         assert send().status_code == 503
         with pytest.raises(ValueError):
             load(version)
+
+
+def test_reviewed_hosts_are_disjoint_and_chronological():
+    rows = fixture(420)
+    parts = partition(rows, "logistic", [], 0, separate_hosts=True)
+    fit = parts["train"] + parts["tune"]
+    test = parts["holdout"] + parts["fresh"]
+    assert max(r["at"] for r in fit) < min(r["at"] for r in test)
+    assert {r["host"] for r in fit}.isdisjoint(r["host"] for r in test)
+    keys = [r["key"] for r in parts["holdout"]]
+    new = partition(fixture(540), "logistic", keys, test[-1]["at"], separate_hosts=True)
+    assert parts["holdout"] == new["holdout"]
+    with pytest.raises(Skip, match="separate held-out"):
+        partition(
+            [dict(r, host=rows[0]["host"]) for r in rows],
+            "logistic",
+            [],
+            0,
+            separate_hosts=True,
+        )
+    parts["fresh"][0]["host"] = fit[0]["host"]
+    with pytest.raises(ValueError):
+        train(snapshot(1, "local", "logistic", parts))

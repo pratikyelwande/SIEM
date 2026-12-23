@@ -33,13 +33,19 @@ def request_score(payload):
 
 
 def internal(operation, payload):
-    if operation not in {"score", "embed", "investigate", "triage"}:
+    if operation not in {"score", "embed", "investigate", "triage", "network-review"}:
         raise ValueError("Unknown inference operation")
     token = os.getenv("SIEM_INFERENCE_TOKEN", "")
     if len(token) < 32 or not token.isascii() or any(c.isspace() for c in token):
         raise Unavailable("Missing internal credential")
+    try:
+        port = int(os.getenv("SIEM_INFERENCE_PORT", "8010"))
+    except ValueError as exc:
+        raise Unavailable("Invalid inference port") from exc
+    if not 1 <= port <= 65535:
+        raise Unavailable("Invalid inference port")
     client = HTTPConnection(
-        "127.0.0.1", 8010, timeout=8 if operation in {"score", "triage"} else 130
+        "127.0.0.1", port, timeout=8 if operation in {"score", "triage"} else 130
     )
     try:
         client.request(
@@ -65,11 +71,18 @@ def internal(operation, payload):
 def score(job, records):
     if job.stream.detector == IDENTITY:
         change = job.last.identitysnapshot.change
+        fields = change.fields
+        if job.version == "network-rule-v2":
+            matched = {"ip": "addresses", "mac": "mac"}
+            planned = {matched[w.kind] for w in change.windows.all()}
+            fields = [f for f in fields if f not in planned]
         return Result(
-            len(change.fields),
+            len(fields),
             1,
             "changed_fields",
-            f"Network change ({change.status}) · " + ", ".join(change.fields),
+            f"Network change ({change.status}) · " + ", ".join(fields)
+            if fields
+            else "Matches a planned window",
         )
     if job.stream.detector == RULE:
         return Result(

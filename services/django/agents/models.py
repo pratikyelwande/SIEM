@@ -33,6 +33,9 @@ class Agent(models.Model):
 
 
 class HealthSample(models.Model):
+    policy = models.JSONField(default=dict)
+    outcome = models.CharField(max_length=32, default="legacy", db_index=True)
+    protected = models.BooleanField(default=False)
     agent = models.ForeignKey(Agent, on_delete=models.CASCADE, related_name="samples")
     sample_id = models.UUIDField()
     observed = models.DateTimeField()
@@ -46,3 +49,23 @@ class HealthSample(models.Model):
             )
         ]
         indexes = [models.Index(fields=["agent", "-observed"])]
+
+
+class Monitor(models.Model):
+    agent = models.OneToOneField(Agent, on_delete=models.PROTECT)
+    interval = models.PositiveSmallIntegerField(default=60)
+    cpu = models.PositiveSmallIntegerField(default=80)
+    memory = models.PositiveSmallIntegerField(default=85)
+    duration = models.PositiveSmallIntegerField(default=5)
+    fixture = models.BooleanField(default=False)
+    maintenance_start = models.DateTimeField(null=True)
+    maintenance_end = models.DateTimeField(null=True)
+    baseline = models.JSONField(default=dict)
+
+
+class BaselineReview(models.Model):
+    version = models.CharField(max_length=64, primary_key=True)
+    agent = models.ForeignKey(Agent, on_delete=models.PROTECT)
+    summary = models.JSONField()
+    approved = models.DateTimeField(auto_now_add=True)
+    operator_uid = models.PositiveIntegerField()

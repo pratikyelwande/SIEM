@@ -1,6 +1,7 @@
 import os
 import sys
 from pathlib import Path
+from uuid import UUID
 
 # Import the same dependency-free wire validator as the endpoint agent.
 sys.path.append(str(Path(__file__).resolve().parents[3]))
@@ -72,3 +73,9 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {"user": "240/min", "signin": "15/min"},
     "NUM_PROXIES": 0,
 }
+
+# Empty by default. Never infer the server from an address or self-reported name.
+
+SIEM_HOST_AGENT_ID = (
+    UUID(os.environ["SIEM_HOST_AGENT_ID"]) if os.getenv("SIEM_HOST_AGENT_ID") else None
+)

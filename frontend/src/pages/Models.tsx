@@ -135,6 +135,20 @@ function Comparison({ model }: { model: Version }) {
                 {k === "fresh" ? "Recent validation" : "Fixed holdout"} ·
                 Majority baseline F1 {percent(m.majority_f1)}
               </h4>
+              {m.rule_f1 !== undefined && (
+                <p>
+                  Reviewed rule alerts {m.n} · False alerts{" "}
+                  {m.rule_false_alerts} · Rule macro F1 {percent(m.rule_f1)}.
+                  Candidate flags {m.predicted_alerts} · False alerts{" "}
+                  {m.false_alerts}.
+                  {m.detection_delay_seconds != null &&
+                    ` Median detection window ${m.detection_delay_seconds.toFixed(1)} s.`}
+                  {m.eval_cpu_ms !== undefined &&
+                    ` Eval CPU ${m.eval_cpu_ms.toFixed(1)} ms`}
+                  {m.max_rss_kib !== undefined &&
+                    ` · Peak RSS ${(m.max_rss_kib / 1024).toFixed(1)} MiB`}
+                </p>
+              )}
               {(["confirmed", "false_positive"] as const).map((label) => {
                 const s = m[label];
                 return (

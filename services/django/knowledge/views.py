@@ -84,6 +84,14 @@ def investigations(request, pk):
         ),
         pk=pk,
     )
+    if request.method == "POST" and incident.stream.detector not in (
+        "auth_failures",
+        "transformer",
+    ):
+        return Response(
+            {"detail": "This detector supports the scoped evidence view only."},
+            status=400,
+        )
     workspace = incident.stream.agent.workspace_id
     collection = Collection.objects.filter(workspace_id=workspace).first()
     allowed = {

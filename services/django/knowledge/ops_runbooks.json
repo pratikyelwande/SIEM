@@ -1,0 +1,67 @@
+[
+  {
+    "source": "RUNBOOK-OPS-RESOURCE",
+    "title": "Host resource utilization and deviation review",
+    "version": "1.0",
+    "date": "2026-12-23",
+    "topic": "resource",
+    "keywords": ["cpu", "memory", "ram", "spike", "sustained", "baseline", "threshold", "deviation", "maintenance"],
+    "sections": [
+      {
+        "text": "Sustained CPU or memory pressure above policy thresholds can degrade local services. Compare process activity, deployments, and authorized maintenance windows against sample timestamps before escalating.",
+        "checks": [
+          "Verify whether an authorized maintenance window covered the sample interval.",
+          "Inspect top CPU and memory consumers locally without running remote commands."
+        ]
+      },
+      {
+        "text": "A sharp deviation below the static threshold can still reflect an unexpected workload change on a normally quiet machine. Confirm whether the host is still learning its baseline before treating a short-term median as reviewed history.",
+        "checks": [
+          "Check sample continuity and offline gaps around the spike window.",
+          "Mark expected maintenance or load tests separately so they never enter a normal baseline."
+        ]
+      }
+    ]
+  },
+  {
+    "source": "RUNBOOK-OPS-SERVICE",
+    "title": "Unexpected service exposure review",
+    "version": "1.0",
+    "date": "2026-12-23",
+    "topic": "service_open",
+    "keywords": ["service", "port", "open", "closed", "exposure", "listener", "nmap", "cpe", "version", "cve", "backport"],
+    "sections": [
+      {
+        "text": "A confirmed closed-to-open transition on an approved asset indicates unexpected exposure until reviewed. A port number alone never proves which software is running or whether a vulnerability applies.",
+        "checks": [
+          "Compare the prior and current report scope, timestamps, and partial coverage markers.",
+          "Confirm whether the listener matches the asset role and expected reachability."
+        ]
+      },
+      {
+        "text": "Applicable CVEs require an identified product and version or CPE plus affected-version evidence. Prefer distribution or vendor security reviews whenever patches may be backported. Treat missing version fields as insufficient evidence.",
+        "checks": [
+          "Verify exact package version and vendor patch status before escalating any CVE match.",
+          "Check cached NVD, OSV, and CISA KEV lookup timestamps for staleness."
+        ]
+      }
+    ]
+  },
+  {
+    "source": "RUNBOOK-OPS-SQLI",
+    "title": "Application SQL-injection-like log signal review",
+    "version": "1.0",
+    "date": "2026-12-23",
+    "topic": "application_signal",
+    "keywords": ["sql", "sqli", "injection", "application", "log", "union", "select", "corroborating", "attempt", "impact"],
+    "sections": [
+      {
+        "text": "A suspicious SQL-injection-like application log pattern indicates a possible attempt only. It does not establish successful exploitation, database impact, or an applicable CVE without corroborating evidence and software version details.",
+        "checks": [
+          "Review corroborating authentication and application warnings around the same time window.",
+          "Check authorized database and application audit records for actual error or data-access anomalies without replaying payloads."
+        ]
+      }
+    ]
+  }
+]

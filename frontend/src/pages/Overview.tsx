@@ -1,4 +1,6 @@
 import "./overview.css";
+import { get, findings } from "@/lib/visibility";
+import Identity from "./Identity";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -35,6 +37,12 @@ const clock = (d: string) =>
     timeZone: "UTC",
   });
 const detectors = {
+  cpu_sustained: "Sustained CPU",
+  memory_sustained: "Sustained memory",
+  cpu_spike: "CPU deviation",
+  memory_spike: "Memory deviation",
+  service_open: "Service exposure",
+  application_signal: "Application warning",
   auth_failures: "Authentication rule",
   identity_change: "Network identity change",
   transformer: "BGL Transformer",
@@ -281,6 +289,20 @@ function Scoring({ data }: { data: OverviewData }) {
   );
 }
 
+function ServiceTotal({ ws }: { ws: number }) {
+  const { data, error } = useQuery({
+    queryKey: ["service-alerts", ws],
+    queryFn: ({ signal }) => get(ws, "findings/", findings, signal),
+    retry: false,
+    refetchInterval: 60000,
+  });
+  return (
+    <Link className="action" to={"/network?view=findings&workspace=" + ws}>
+      Service alerts ·{" "}
+      {error ? "Unavailable" : data ? data.count + " all time" : "Loading"}
+    </Link>
+  );
+}
 function Snapshot({ data }: { data: OverviewData }) {
   const total = (key: "events" | "fixtures" | "alerts") =>
     data.series.reduce((n, b) => n + b[key], 0);
@@ -331,6 +353,7 @@ function Snapshot({ data }: { data: OverviewData }) {
           hint={number(incidents.high) + " high severity · Now"}
         />
       </div>
+      <Identity workspace={data.workspace} key={data.workspace} />
       <div className="analysis-grid">
         <Timeline data={data} key={data.workspace + data.period} />
         <Scoring data={data} />
@@ -338,6 +361,7 @@ function Snapshot({ data }: { data: OverviewData }) {
       <section className="surface recent">
         <div className="panel-title">
           <h2>Recent alerts</h2>
+          <ServiceTotal ws={data.workspace} />
           <Link className="action" to="/alerts">
             View all alerts <ArrowRight size={14} />
           </Link>
@@ -372,8 +396,8 @@ function Snapshot({ data }: { data: OverviewData }) {
       </section>
       <p className="subtle">
         Activity uses UTC {data.period === "day" ? "hours" : "days"}, including
-        the current partial interval. Active agents checked in within three
-        minutes. Incident counts include investigations. Registry and queue
+        the current partial interval. Activity follows each machine’s configured
+        heartbeat interval. Incident counts include investigations. Registry and queue
         totals are current.
       </p>
     </>

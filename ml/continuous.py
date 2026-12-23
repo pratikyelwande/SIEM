@@ -17,6 +17,7 @@ from torch import nn
 from .networks import costs
 from .triage import (
     FEATURES,
+    LOCAL_SPLIT,
     MAX_FILE,
     POLICY,
     PROBE,
@@ -129,16 +130,20 @@ def cutoff(rows, score):
 def evaluate(parts, score, threshold):
     result = {}
     for name in ("holdout", "fresh"):
-        values, labels, durations, hosts = [], [], [], {}
+        values, labels, durations, spans, hosts = [], [], [], [], {}
+        cpu_start = time.process_time()
         for r in parts[name]:
             start = time.perf_counter()
             value = score(r["sample"])
             durations.append(1000 * (time.perf_counter() - start))
             labels.append(r["y"])
             values.append(value)
+            if r["y"] == 1 and value >= threshold and len(r["sample"]) >= 3:
+                spans.append(float(r["sample"][2]))
             hosts.setdefault(r["host"], []).append(
                 (r["y"], int(value >= threshold), r["at"] // 86400)
             )
+        eval_cpu_ms = (time.process_time() - cpu_start) * 1000.0
         detail = {}
         for i, host in enumerate(sorted(hosts)):
             y, p, d = zip(*hosts[host], strict=True)
@@ -149,8 +154,16 @@ def evaluate(parts, score, threshold):
                 false_per_observed_day=m["false_alerts"] / len(set(d)),
             )
         m = metrics(labels, [int(v >= threshold) for v in values])
+        # The review population consists entirely of incidents already raised by rules.
+        rules = metrics(labels, [1] * len(labels))
         result[name] = dict(
             **m,
+            rule_f1=rules["macro_f1"],
+            rule_false_alerts=rules["false_alerts"],
+            predicted_alerts=sum(v >= threshold for v in values),
+            detection_delay_seconds=float(np.median(spans)) if spans else None,
+            eval_cpu_ms=float(eval_cpu_ms),
+            max_rss_kib=int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss),
             hosts=detail,
             average_precision=float(average_precision_score(labels, values)),
             p95_ms=float(np.percentile(durations, 95)),
@@ -183,6 +196,12 @@ def train(snapshot, champion=None):
         max(r["at"] for k, group in parts.items() if k != "fresh" for r in group)
         < min(r["at"] for r in parts["fresh"])
     )
+    if manifest["source"] == "local":
+        fit_rows = parts["train"] + parts["tune"]
+        test_rows = parts["holdout"] + parts["fresh"]
+        require(manifest["split"] == LOCAL_SPLIT)
+        require(max(r["at"] for r in fit_rows) < min(r["at"] for r in test_rows))
+        require({r["host"] for r in fit_rows}.isdisjoint(r["host"] for r in test_rows))
     for k, group in parts.items():
         require(manifest["splits"][k]["digest"] == digest(group))
     workspace, family, source = (manifest[k] for k in ("workspace", "family", "source"))

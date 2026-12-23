@@ -85,6 +85,47 @@ class LocalApproval(TestCase):
         self.client.post.assert_called_once()
         child.assert_not_called()
 
+    @patch("python_agent.lab.isolated_cycle")
+    @patch("builtins.print")
+    def test_interactive_one_cycle_is_simulator_only(self, _, physical):
+        def confirm():
+            return lab.run(
+                self.db, self.client, self.key, self.dir, True, simulate_once=True
+            )
+
+        with (
+            patch("sys.stdin.isatty", return_value=False),
+            self.assertRaises(ValueError),
+        ):
+            confirm()
+        with (
+            patch("sys.stdin.isatty", return_value=True),
+            patch("builtins.input", return_value="APPROVE simulator " + self.key),
+        ):
+            for change in (
+                dict(backend="namespace"),
+                dict(cycles=2),
+                dict(status="expired"),
+            ):
+                self.client.post.return_value = dict(self.plan, **change)
+                with self.assertRaises(ValueError):
+                    confirm()
+            self.client.post.return_value = self.plan
+            with (
+                patch("builtins.input", return_value="wrong"),
+                self.assertRaises(ValueError),
+            ):
+                confirm()
+            self.client.post.side_effect = [
+                self.plan,
+                dict(self.plan, status="approved"),
+                dict(self.plan, status="running"),
+                dict(self.plan, status="restored"),
+            ]
+            self.assertEqual(confirm(), "restored")
+        physical.assert_not_called()
+        self.assertFalse(get(self.db, lab.PENDING))
+
     def test_no_target_override(self):
         for extra in (
             dict(interface="eth0"),

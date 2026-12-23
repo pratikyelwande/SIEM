@@ -4,7 +4,7 @@ The Network page shows what an authenticated agent observed. The permanent agent
 
 ## Replay in an isolated workspace
 
-Use the [native setup](native.md) on `ai-siem-v3-expanded`. Start PostgreSQL and OpenSearch, configure Django and enroll a fresh agent in a test workspace. Use the same environment for Django and its workers. Give the bootstrap operator create and mapping privileges on the separate flow index, the index worker write access, and the application backend search access. Do not grant browsers direct index access.
+Use the [native setup](native.md) on `main`. Start PostgreSQL and OpenSearch, configure Django and enroll a fresh agent in a test workspace. Use the same environment for Django and its workers. Give the bootstrap operator create and mapping privileges on the separate flow index, the index worker write access, and the application backend search access. Do not grant browsers direct index access.
 
 Run from the repository root against disposable storage. With the workers stopped, process the two fixture reports once.
 
@@ -75,3 +75,41 @@ The event index contains only IDs, field names, status and generic network messa
 For Linux inventory the agent also reads the active NetworkManager profile UUID and its IPv4 method through two bounded, read-only local queries when nmcli is available. Only the method category reaches the server. The Network page shows manual as Static and auto as Automatic (DHCP). These report the configured profile. They do not prove a lease was granted. Disabled, unsupported or missing data and old observations remain distinguishable where possible. Missing information displays as Unknown. The agent never infers assignment from an address lifetime.
 
 The **Lab tests** link opens the [isolated workflow](lab.md) for the enrolled agent. Selecting a network interface in this view never makes it a configuration target. Lab readings stay separate from network observations and identity alerts.
+
+## Phase 12A · Verify identity on Jarvis
+
+Use the [native Linux setup](native.md) with an empty development database and a separate private agent state directory. Enroll the laptop once, keeping that directory for subsequent measurements. In a local terminal choose the actual Wi-Fi interface from the operating system. Set `STATE` to the enrollment directory and `IFACE` to that interface. Run unprivileged.
+
+```sh
+ip -j address show dev "$IFACE"
+ip -j -4 route show default dev "$IFACE"
+ip -j -6 route show default dev "$IFACE"
+nmcli -g GENERAL.CON-UUID device show "$IFACE"
+python -m python_agent.network --state "$STATE" --interface "$IFACE"
+```
+
+With the returned profile UUID in `PROFILE`, compare `nmcli -g ipv4.method,ipv6.method connection show uuid "$PROFILE"`. No profile means unknown. IPv6 auto alone cannot establish DHCP. Linux address scope describes routing scope. Private address groups use RFC 1918 and IPv6 ULA only. Legacy missing scopes remain unknown. A missing permaddr stays unknown even when a current MAC exists.
+
+Under Agents open Agent details and select the Linux interface. Compare the time, MAC fields, profile methods, link, address prefixes, scopes and gateways locally. Open Identity history and the Overview summary. Do not copy any real values into the repository. Leave both connectivity and public egress flags off. A successful egress reading becomes stale after five minutes. Failed and disabled checks retain any dated last success. The first snapshot initializes the baseline. Selecting a new one leaves the original and previous observations intact. A fixture cannot validate this live workflow.
+
+## Phase 12B · Operator reports
+
+Open Network → Asset approvals as a workspace administrator. Record one exact owned IP and optionally its independently verified enrolled agent UUID. Mark synthetic assets at approval. Retire an approval before reassigning an IP. A new approval starts a separate history.
+
+Open Services and supply an existing local Nmap XML file. Only DTD-free reports are supported. Some native exports contain a DOCTYPE even without an external reference and will be rejected. The importer never strips security declarations or runs tools. Keep original CLI output outside SIEM. The file must include a run start time, a single IP per host, and explicit states for reported ports. Files may contain up to 64 hosts, 2,048 ports and 256 KiB. Script results are unsupported. Unapproved hosts invalidate the whole upload.
+
+The report page links normalized evidence by report time. An administrator sees attribution and targets. Analysts receive normalized known service names or “other” and protocols without port numbers. The first report establishes observations. Only an explicit closed → open transition is newly open. Open → closed confirms closure. Omission, filtering and aggregate port counts cannot establish closure. Review the report dates and selected comparison before drawing conclusions.
+
+## Phase 12C · Runs and map
+
+Select the workspace in Route hops, Flow history or Network map. Select a dated run to inspect measurements and follow Source snapshot to its original event. Historical run selection never executes an adapter. The flow page requires the verified event and flow indexes. Missing runs, search downtime, dropped data and complete empty captures have separate states.
+
+The map uses PostgreSQL evidence even when search is offline. It samples the 12 most recent enrollments, 12 active approvals, 12 latest interfaces with up to four gateways each, four route runs and four captures with up to six summaries each. Limits are flagged. Up to eight changes appear per asset with counts and a link to all observations. Agent associations require explicit approval. Replies represent evidence from a run, never inferred links across a gap. Addresses are display values only. List view and source links support keyboard use. There is no raw graph export.
+
+## Phase 12E · Findings and retention
+
+Run `python services/django/manage.py score_events` for newly ingested identity receipts. Existing pre-upgrade network jobs preserve the original indexing requirement. New `network-rule-v2` jobs compare the immutable PostgreSQL pair and count fields outside matched window scope. A planned MAC never explains an address change. The recorded before and after evidence remains available even with no alert. An observed change can be incomplete. Partial readings warrant review.
+
+The import transaction creates `service-open-v1` findings on explicit transitions. An asset lock and a unique report, protocol and port key protect retries. A late report checks both adjacent comparisons. Already issued findings retain their original pair. No earlier accepted receipts are automatically rescored. Service alerts have their own count and links on Overview and Alerts. They do not create an enrolled agent, scored model job or incident. From Network map choose Open service alerts → Inspect evidence → Compare reports. Return to the alert to open [AI Analyst](analyst.md#phase-12e--network-review).
+
+New records persist until an explicit operator action. Preview an approved workspace cutoff with `python services/django/manage.py prune_network --workspace-id "$WORKSPACE_ID" --days "$DAYS"`. Review the proposed counts and ensure a backup exists. Only an explicit `--apply` removes up to 100 records per category in a transaction and audits the totals. Eligible records are an old unreferenced report prefix excluding the newest two reports per asset, expired unmatched windows and cancelled never-approved schedules. Cutoffs use import time for reports. Findings, linked evidence, agent history, baselines, approvals, executed runs, unverified runs and audit history are protected. The command never deletes indexed receipts. Retire disposable storage separately and keep index and database backups consistent.

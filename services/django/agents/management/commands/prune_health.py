@@ -28,6 +28,7 @@ class Command(BaseCommand):
         rows = HealthSample.objects.filter(
             agent__workspace_id=workspace_id,
             received__lt=timezone.now() - timedelta(days=days),
+            protected=False,
         )
         if not apply:
             self.stdout.write(f"{rows.count()} expired health samples. Preview only.")

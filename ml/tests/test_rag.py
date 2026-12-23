@@ -135,3 +135,28 @@ def test_model_reference_ids_resolve_only_to_this_window():
         assert investigate(q).reason == "invalid_generation"
         selected["summary"] = "insufficient"
         assert investigate(q).status == "abstained"
+
+
+def test_network_review_private_citations(monkeypatch):
+    secret = "x" * 40
+    monkeypatch.setenv("SIEM_INFERENCE_TOKEN", secret)
+    monkeypatch.setenv("SIEM_MODEL_PINS", "{}")
+    url = "/v1/network-review"
+    data = dict(kind="service", observation="TCP port was closed in E1 and open in E2.")
+    with TestClient(create_app()) as client:
+        assert client.post(url, json=data).status_code == 401
+        client.headers["Authorization"] = "Bearer " + secret
+        assert client.post(url, json={**data, "target": "forbidden"}).status_code == 422
+        with patch(
+            "services.ai.investigation.generate",
+            return_value=("fixture", {"choice": "visibility", "references": "E1,E2"}),
+        ):
+            assert client.post(url, json=data).json() == {
+                "choice": "visibility",
+                "citations": ["E1", "E2"],
+            }
+        with patch(
+            "services.ai.investigation.generate",
+            return_value=("fixture", {"choice": "visibility", "references": "E3"}),
+        ):
+            assert client.post(url, json=data).json() == {}

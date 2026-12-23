@@ -150,3 +150,15 @@ def credential(request, pk, action):
     return save_action(
         request, agent, action, agent.issue() if action == "rotate" else None
     )
+
+
+@never_cache
+@api_view(["GET"])
+def host(request):
+    """Only an operator-pinned enrollment can represent the application host."""
+    from django.conf import settings
+
+    agent = visible(request.user).filter(pk=settings.SIEM_HOST_AGENT_ID).first()
+    if not agent:
+        return Response({"agent": None})
+    return Response({"agent": AgentInfo(agent, context=info(request)).data})

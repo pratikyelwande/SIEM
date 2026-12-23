@@ -43,6 +43,7 @@ class Activity(models.Model):
     class Decision(models.TextChoices):
         CONFIRMED = "confirmed"
         FALSE_POSITIVE = "false_positive"
+        EXPECTED = "expected"
         UNCERTAIN = "uncertain"
 
     incident = models.ForeignKey(

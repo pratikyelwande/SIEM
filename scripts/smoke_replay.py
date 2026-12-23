@@ -88,6 +88,12 @@ with tempfile.TemporaryDirectory() as directory, sync_playwright() as pw:
         text=True,
         check=True,
     )
+    if os.getenv("SIEM_PHASE12_TEST") == "yes":
+        from phase12_replay import exercise
+
+        exercise(page, state, identity, mail, workspace)
+        browser.close()
+        raise SystemExit(0)
     sample = Path("tests/fixtures/auth.jsonl")
     replay = state / "duplicate.jsonl"
     shutil.copyfile(sample, replay)

@@ -12,12 +12,17 @@ from telemetry.search import Unavailable, index_document
 MAX_ATTEMPTS = 5
 
 
-def deliver():
+def deliver(*, fixtures_only=False):
     # A short lease lets a replacement worker retry after a crash. A stale
     # worker cannot overwrite a newer attempt's state.
+    rows = (
+        Delivery.objects.filter(document__source="fixture")
+        if fixtures_only
+        else Delivery.objects.all()
+    )
     with transaction.atomic():
         item = (
-            Delivery.objects.select_for_update(skip_locked=True)
+            rows.select_for_update(skip_locked=True)
             .filter(state="pending", due__lte=timezone.now())
             .order_by("due", "pk")
             .first()
@@ -54,6 +59,7 @@ class Command(BaseCommand):
     help = "Deliver a bounded batch of due events or poll with --watch."
 
     def add_arguments(self, parser):
+        parser.add_argument("--fixtures-only", action="store_true")
         parser.add_argument("--watch", action="store_true")
         parser.add_argument("--retry-failed", action="store_true")
 
@@ -64,6 +70,9 @@ class Command(BaseCommand):
         )
 
     def handle(self, watch, retry_failed, replay_indexed, **options):
+        fixtures_only = options.get("fixtures_only", False)
+        if fixtures_only and (retry_failed or replay_indexed):
+            raise CommandError("Fixture-only indexing cannot reset other queues.")
         if replay_indexed:
             Delivery.objects.filter(state="indexed").update(
                 state="pending", due=timezone.now(), attempts=0, error=""
@@ -75,7 +84,7 @@ class Command(BaseCommand):
         while True:
             sent = errors = 0
             for _ in range(100):
-                outcome = deliver()
+                outcome = deliver(fixtures_only=True) if fixtures_only else deliver()
                 if outcome is None:
                     break
                 if not outcome:

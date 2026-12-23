@@ -13,12 +13,14 @@ class Command(BaseCommand):
     help = "Sync the public CISA KEV mirror or import a reviewed KEV, CVE 5 or OSV JSON file."
 
     def add_arguments(self, parser):
-        parser.add_argument("--source", required=True, choices=["kev", "cve", "osv"])
+        parser.add_argument(
+            "--source", required=True, choices=["kev", "cve", "osv", "nvd"]
+        )
         parser.add_argument("--file", type=Path)
 
     def handle(self, source, file, **options):
         if source != "kev" and not file:
-            raise CommandError("CVE and OSV imports require a local --file.")
+            raise CommandError("CVE, NVD and OSV imports require a local --file.")
         try:
             count = publish(source, read_json(file) if file else fetch_kev())
         except (

@@ -1,6 +1,10 @@
+from ipaddress import ip_interface, ip_network
+
 from accounts.models import Audit, Membership
 from agents.views import visible
 from django.db import IntegrityError, transaction
+from django.db.models import OuterRef, Subquery
+from django.db.models.fields.json import KeyTextTransform
 from django.shortcuts import get_object_or_404
 from django.views.decorators.cache import never_cache
 from incidents.views import Page, page_data
@@ -11,7 +15,13 @@ from telemetry.search import Unavailable
 
 from python_agent.network_schema import FAMILIES, PROTOCOLS
 
-from .models import BaselineSelection, CaptureSession, NetworkInterface
+from .models import (
+    BaselineSelection,
+    CaptureSession,
+    IdentitySnapshot,
+    NetworkInterface,
+)
+from .planning import window_data
 from .search import retrieve
 
 
@@ -38,19 +48,39 @@ def egress(items, allowed):
     }
 
 
+PRIVATE = tuple(
+    map(ip_network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"))
+)
+
+
+def local_addresses(identity, allowed):
+    for i, addr in enumerate(identity["addresses"]):
+        ip = ip_interface(addr).ip
+        yield dict(
+            family=f"IPv{ip.version}",
+            value=masked(addr, allowed),
+            private=any(ip in n for n in PRIVATE),
+            scope=identity["scopes"][i] if "scopes" in identity else "unknown",
+        )
+
+
 def snapshot(row, allowed):
     identity = row.identity
+    vpn = identity.get("vpn")
     return dict(
+        vpn=dict(
+            state=vpn["state"], addresses=[masked(a, allowed) for a in vpn["addresses"]]
+        )
+        if vpn
+        else None,
         id=row.pk,
         observed=row.observed,
         state=identity["state"],
         ipv4_mode=identity.get("ipv4_mode", "unknown"),
         mac=masked(identity["mac"], allowed),
         permanent_mac=masked(identity["permanent_mac"], allowed),
-        addresses=[
-            dict(family="IPv6" if ":" in addr else "IPv4", value=masked(addr, allowed))
-            for addr in identity["addresses"]
-        ],
+        addresses=list(local_addresses(identity, allowed)),
+        ipv6_mode=identity.get("ipv6_mode", "unknown"),
         gateways=[masked(addr, allowed) for addr in identity["gateways"]],
         public=egress({key: identity[key] for key in FAMILIES}, allowed),
         first=egress(row.first_egress, allowed),
@@ -59,8 +89,56 @@ def snapshot(row, allowed):
 
 
 class Inventory(Page):
+    workspace_id = serializers.IntegerField(min_value=1, required=False)
     agent_id = serializers.UUIDField(required=False)
     interface_id = serializers.UUIDField(required=False)
+
+
+def vpn_transition(row, allowed):
+    """Pair current VPN status with the most recent differing approved VPN reading."""
+    current = row.current
+    vpn = current.identity.get("vpn") if current else None
+    if not vpn:
+        return None
+    prior = None
+    for item in row.history.filter(
+        observed__lt=current.observed, identity__has_key="vpn"
+    ).order_by("-observed")[:50]:
+        prev_vpn = item.identity.get("vpn")
+        if prev_vpn and prev_vpn["state"] != vpn["state"]:
+            prior = item
+            break
+    if not prior:
+        return None
+    prev_vpn = prior.identity["vpn"]
+    return dict(
+        before_observed=prior.observed,
+        before_state=prev_vpn["state"],
+        before_addresses=[masked(a, allowed) for a in prev_vpn["addresses"]],
+        before_public=egress({k: prior.identity[k] for k in FAMILIES}, allowed),
+        after_observed=current.observed,
+        after_state=vpn["state"],
+        after_addresses=[masked(a, allowed) for a in vpn["addresses"]],
+        after_public=egress({k: current.identity[k] for k in FAMILIES}, allowed),
+    )
+
+
+def render_interface(row, admins):
+    allowed = row.agent.workspace_id in admins
+    return dict(
+        id=row.pk,
+        agent_id=row.agent_id,
+        agent_name=row.agent.name,
+        workspace_id=row.agent.workspace_id,
+        name=row.name,
+        source=row.source,
+        can_manage=allowed,
+        first_mac=masked(row.first_mac, allowed),
+        vpn_transition=vpn_transition(row, allowed),
+        original=snapshot(row.original, allowed),
+        baseline=snapshot(row.baseline, allowed),
+        current=snapshot(row.current, allowed),
+    )
 
 
 @never_cache
@@ -70,10 +148,19 @@ def inventory(request):
     params.is_valid(raise_exception=True)
     filters = dict(params.validated_data)
     filters.pop("page")
+    if "workspace_id" in filters:
+        filters["agent__workspace_id"] = filters.pop("workspace_id")
     if "interface_id" in filters:
         filters["pk"] = filters.pop("interface_id")
+    first_known = (
+        IdentitySnapshot.objects.filter(interface_id=OuterRef("pk"))
+        .annotate(value=KeyTextTransform("mac", "identity"))
+        .filter(value__isnull=False)
+        .order_by("observed")
+    )
     rows = (
         scope(request.user)
+        .annotate(first_mac=Subquery(first_known.values("value")[:1]))
         .filter(**filters)
         .select_related("original", "baseline", "current")
         .order_by("-current__observed", "pk")
@@ -84,22 +171,7 @@ def inventory(request):
         )
     )
 
-    def render(row):
-        allowed = row.agent.workspace_id in admins
-        return dict(
-            id=row.pk,
-            agent_id=row.agent_id,
-            agent_name=row.agent.name,
-            workspace_id=row.agent.workspace_id,
-            name=row.name,
-            source=row.source,
-            can_manage=allowed,
-            original=snapshot(row.original, allowed),
-            baseline=snapshot(row.baseline, allowed),
-            current=snapshot(row.current, allowed),
-        )
-
-    return Response(page_data(request, rows, render))
+    return Response(page_data(request, rows, lambda row: render_interface(row, admins)))
 
 
 def observation(row, allowed):
@@ -116,6 +188,7 @@ def observation(row, allowed):
         else dict(
             previous=snapshot(change.previous, allowed),
             fields=change.fields,
+            windows=[window_data(w, allowed) for w in change.windows.all()],
             status=change.status,
             cause=change.cause,
             actor=change.actor_id if allowed else None,
@@ -162,7 +235,7 @@ def history(request, pk):
         interface.history.select_related(
             "change__previous", "selection", "capture", "route", "delivery"
         )
-        .prefetch_related("route__hops")
+        .prefetch_related("route__hops", "change__windows")
         .order_by("-observed")
     )
     if "event_id" in request.query_params:

@@ -23,7 +23,7 @@ const colors = {
   none: "text-zinc-300",
   unknown: dim,
 };
-const feeds = { kev: "CISA KEV", cve: "CVE Program", osv: "OSV" };
+const feeds = { nvd: "NVD", kev: "CISA KEV", cve: "CVE Program", osv: "OSV" };
 
 function Pager({
   count,
@@ -167,7 +167,10 @@ function Detail({ item, workspace }: { item: Bulletin; workspace: number }) {
 }
 
 function List({ workspace }: { workspace: number }) {
-  const [params, setParams] = useState(new URLSearchParams());
+  const [params, setParams] = useState(() => {
+    const q = new URLSearchParams(location.search).get("q");
+    return new URLSearchParams(q ? { q } : {});
+  });
   const [open, setOpen] = useState("");
   const page = Number(params.get("page") || 1);
   const { data, error } = useQuery({
@@ -229,6 +232,7 @@ function List({ workspace }: { workspace: number }) {
           <input
             aria-label="Search advisories"
             name="q"
+            defaultValue={params.get("q") || ""}
             maxLength={100}
             className={style + " min-w-0 flex-1 basis-48"}
             placeholder="CVE ID, product or advisory"
@@ -348,7 +352,9 @@ function List({ workspace }: { workspace: number }) {
 
 export default function Advisories() {
   const memberships = useAppSelector((s) => s.auth.user?.memberships) ?? [];
-  const [chosen, setChosen] = useState(0);
+  const [chosen, setChosen] = useState(
+    Number(new URLSearchParams(location.search).get("workspace") || 0),
+  );
   const workspace =
     memberships.find((item) => item.workspace_id === chosen)?.workspace_id ??
     memberships[0]?.workspace_id;

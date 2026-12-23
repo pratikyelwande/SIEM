@@ -145,9 +145,33 @@ def validate(data):
     identity = data["identity"]
     required = "state mac permanent_mac addresses gateways ipv4 ipv6"
     check(isinstance(identity, dict))
-    if "ipv4_mode" in identity:
-        check(identity["ipv4_mode"] in ("static", "dhcp", "disabled", "unknown"))
-        required += " ipv4_mode"
+    for key in ("ipv4_mode", "ipv6_mode"):
+        if key in identity:
+            check(identity[key] in ("static", "dhcp", "disabled", "unknown"))
+            required += " " + key
+    if "scopes" in identity:
+        scopes = identity["scopes"]
+        check(
+            isinstance(scopes, list)
+            and len(scopes) == len(identity.get("addresses", []))
+        )
+        check(
+            all(
+                s in ("global", "link", "host", "site", "nowhere", "unknown")
+                for s in scopes
+            )
+        )
+        required += " scopes"
+    if "vpn" in identity:
+        vpn = identity["vpn"]
+        fields(vpn, "state addresses")
+        check(vpn["state"] in ("connected", "disconnected", "unknown"))
+        addresses(vpn["addresses"], True)
+        check(
+            len(vpn["addresses"]) <= 16
+            and (vpn["state"] == "connected" or not vpn["addresses"])
+        )
+        required += " vpn"
     fields(identity, required)
     check(
         identity["state"]
@@ -169,7 +193,7 @@ def validate(data):
     for family in FAMILIES:
         item = identity[family]
         fields(item, "status address checked")
-        check(item["status"] in ("disabled", "observed", "error"))
+        check(item["status"] in ("disabled", "observed", "error", "unknown"))
         if item["status"] == "observed":
             address = ip(item["address"])
             check(f"ipv{address.version}" == family)
@@ -179,7 +203,7 @@ def validate(data):
             )
         else:
             check(item["address"] is None)
-        if item["status"] == "disabled":
+        if item["status"] in ("disabled", "unknown"):
             check(item["checked"] is None)
         else:
             check(

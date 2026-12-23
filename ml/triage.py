@@ -13,9 +13,10 @@ from statistics import mean, pstdev
 FAMILIES = ("logistic", "mlp", "autoencoder", "lstm", "transformer")
 FEATURES = "incident-window-v1"
 SPLIT = "time-frozen-v1"
+LOCAL_SPLIT = "time-host-frozen-v2"
 LABELS = "resolved-consensus-v1"
 POLICY = dict(
-    version="triage-gates-v1",
+    version="triage-gates-v2",
     seed=31415,
     epochs=24,
     min_rows=80,
@@ -167,7 +168,7 @@ def drift(rows):
     )
 
 
-def partition(rows, family, frozen, cutoff):
+def partition(rows, family, frozen, cutoff, *, separate_hosts=False):
     validate(rows)
     if len(rows) < POLICY["min_rows"]:
         raise Skip("Need at least 80 verified incidents")
@@ -185,6 +186,25 @@ def partition(rows, family, frozen, cutoff):
     boundary = max(cutoff + 1, rows[-max(POLICY["min_fresh"], len(rows) // 5)]["at"])
     fresh = [r for r in remaining if r["at"] >= boundary]
     older = [r for r in remaining if r["at"] < boundary]
+    if separate_hosts:
+        # Reserve whole hosts from the initial time block, independently of labels.
+        # Frozen evidence determines the same host set on every subsequent run.
+        candidates = sorted({r["host"] for r in fixed})
+        reserved = set(
+            candidates if frozen else candidates[: max(1, len(candidates) // 3)]
+        )
+        if not fixed or not reserved:
+            raise Skip("No eligible held-out hosts")
+        start = fixed[0]["at"]
+        fixed = [r for r in fixed if r["host"] in reserved]
+        older = [r for r in older if r["host"] not in reserved and r["at"] < start]
+        fresh = [
+            r for r in fresh if r["host"] in reserved and r["at"] > fixed[-1]["at"]
+        ]
+        if len(fresh) < POLICY["min_fresh"] or len(older) < 40:
+            raise Skip(
+                "Need earlier training hosts and 16 later reviews on separate held-out hosts"
+            )
     if len(fresh) < POLICY["min_fresh"] or len(older) < 40:
         raise Skip(
             "Need 16 new chronological validation incidents and enough earlier reviews"
@@ -219,6 +239,7 @@ def decision(metrics, champion, rss):
     for name in ("holdout", "fresh"):
         m = metrics[name]
         checks = {
+            "rule baseline": m["macro_f1"] < m.get("rule_f1", 0),
             "macro F1": m["macro_f1"] < POLICY["min_f1"],
             "recall": m["recall"] < POLICY["min_recall"],
             "false positive rate": m["fpr"] > POLICY["max_fpr"],
@@ -307,7 +328,7 @@ def snapshot(workspace, source, family, parts):
             family=family,
             features=FEATURES,
             labels=LABELS,
-            split=SPLIT,
+            split=LOCAL_SPLIT if source == "local" else SPLIT,
             config=POLICY,
             rows=len(rows),
             splits=splits,

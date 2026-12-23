@@ -1,6 +1,6 @@
 # Free advisory feeds and reviewed training data
 
-Use [native setup](native.md) on `ai-siem-v3-expanded`. Run commands from the repository root with the Django environment activated and the intended PostgreSQL workspace configured. Use disposable storage for initial evaluation. The operator commands run locally and have database privileges. Do not expose them to the browser or to an LLM.
+Use [native setup](native.md) on `main`. Run commands from the repository root with the Django environment activated and the intended PostgreSQL workspace configured. Use disposable storage for initial evaluation. The operator commands run locally and have database privileges. Do not expose them to the browser or to an LLM.
 
 ## Start the catalog
 

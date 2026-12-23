@@ -192,3 +192,130 @@ class NetworkChangeRun(models.Model):
             models.UniqueConstraint(fields=["request", "number"], name="one_lab_cycle")
         ]
         ordering = ["number"]
+
+
+class LabAsset(models.Model):
+    role = models.CharField(max_length=16, default="unknown")
+    exposure = models.CharField(max_length=16, default="unknown")
+    reachability = models.CharField(max_length=16, default="unknown")
+    id = models.UUIDField(primary_key=True, default=uuid4)
+    workspace = models.ForeignKey("accounts.Workspace", on_delete=models.PROTECT)
+    target = models.GenericIPAddressField()
+    agent = models.ForeignKey("agents.Agent", null=True, on_delete=models.PROTECT)
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    approved = models.DateTimeField(auto_now_add=True)
+    retired = models.DateTimeField(null=True)
+    fixture = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["workspace", "target"],
+                condition=models.Q(retired__isnull=True),
+                name="single_approved_target",
+            )
+        ]
+
+
+class ServiceReport(models.Model):
+    os_guess = models.CharField(max_length=96, blank=True)
+    os_confidence = models.PositiveSmallIntegerField(null=True)
+    coverage = models.CharField(max_length=16, default="unknown")
+    id = models.UUIDField(primary_key=True, default=uuid4)
+    asset = models.ForeignKey(
+        LabAsset, related_name="reports", on_delete=models.PROTECT
+    )
+    imported_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    imported = models.DateTimeField(auto_now_add=True)
+    reported = models.DateTimeField()
+    digest = models.CharField(max_length=64)
+    # Normalized, bounded observations. No commands, banners or XML.
+    ports = models.JSONField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["asset", "reported"], name="unique_asset_report"
+            )
+        ]
+        ordering = ["-reported", "id"]
+
+
+class MaintenanceWindow(models.Model):
+    requested = models.CharField(max_length=64, blank=True)
+    id = models.UUIDField(primary_key=True, default=uuid4)
+    interface = models.ForeignKey(NetworkInterface, on_delete=models.PROTECT)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    reason = models.CharField(max_length=250)
+    kind = models.CharField(max_length=8)
+    start = models.DateTimeField()
+    end = models.DateTimeField()
+    created = models.DateTimeField(auto_now_add=True)
+    matches = models.ManyToManyField(IdentityChangeEvent, related_name="windows")
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(end__gt=models.F("start")),
+                name="window_end_after_start",
+            )
+        ]
+
+
+class Schedule(models.Model):
+    id = models.UUIDField(primary_key=True)
+    interface = models.ForeignKey(NetworkInterface, on_delete=models.PROTECT)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    kind = models.CharField(max_length=16)
+    start = models.DateTimeField()
+    count = models.PositiveSmallIntegerField()
+    interval = models.PositiveIntegerField()
+    created = models.DateTimeField(auto_now_add=True)
+    approved = models.DateTimeField(null=True)
+    operator = models.CharField(max_length=32, blank=True)
+    approval = models.UUIDField(null=True, unique=True)
+    cancelled = models.DateTimeField(null=True)
+
+
+class Occurrence(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid4)
+    schedule = models.ForeignKey(
+        Schedule, related_name="runs", on_delete=models.PROTECT
+    )
+    due = models.DateTimeField()
+    started = models.DateTimeField(null=True)
+    finished = models.DateTimeField(null=True)
+    status = models.CharField(max_length=16, default="pending")
+    reading = models.ForeignKey(IdentitySnapshot, null=True, on_delete=models.PROTECT)
+    result = models.JSONField(null=True)
+    rollback = models.CharField(max_length=16, blank=True)
+
+    class Meta:
+        ordering = ["due"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["schedule", "due"], name="single_scheduled_occurrence"
+            )
+        ]
+
+
+class ServiceFinding(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid4)
+    before = models.ForeignKey(
+        ServiceReport, related_name="prior_findings", on_delete=models.PROTECT
+    )
+    after = models.ForeignKey(
+        ServiceReport, related_name="findings", on_delete=models.PROTECT
+    )
+    protocol = models.CharField(max_length=4)
+    port = models.PositiveIntegerField()
+    created = models.DateTimeField(auto_now_add=True)
+    rule = models.CharField(max_length=32, default="service-open-v1")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["after", "protocol", "port"], name="one_service_transition"
+            )
+        ]
+        ordering = ["-created", "id"]

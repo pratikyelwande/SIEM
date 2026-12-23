@@ -1,72 +1,81 @@
-# <img src="assets/siem-logo.svg" alt="SIEM shield logo" width="40" valign="middle"> SIEM
+# <img src="assets/siem-logo.svg" alt="" width="40" valign="middle"> SIEM 3.0
 
-**A local-first security monitoring and incident investigation workspace.**
+**A local-first security information and event management workspace for Linux.** Monitor endpoints, compare network observations, investigate alerts and review the evidence behind model-assisted findings.
 
-SIEM stands for *Security Information and Event Management*. This project brings security events, endpoint status, alerts, and investigation evidence into one dashboard. The current v3 workspace adds model-assisted triage while keeping review and decisions with the analyst.
+[Quick start](#quick-start) · [Try the demo](#try-the-demo) · [Features](#features) · [Architecture](#architecture) · [Verification](#verification) · [Runbooks](#runbooks)
 
-> **SIEM v3 is now on `main`.** Use the native Linux setup below. The older Express, Java and Go components remain in the repository for reference.
+An operator can follow a service change from the two reports that established it, through a finding and an incident, to a cited explanation. An analyst can check the original evidence and record a review. The same workspace covers machine health, event search, network identity and model evaluation.
 
-[Features](#features) · [Architecture](#architecture) · [Quick start](#quick-start) · [Documentation](#documentation)
+![Assessment Lab showing an approved synthetic host, its two open ports and changes from an earlier imported report](assets/assessment-lab.png)
+
+*Assessment Lab with synthetic reports. The table shows the state an operator reported at a particular time. The browser sends no traffic to the target.*
 
 ## Features
 
-| Area | What it does |
+| Screen | What you can do |
 | --- | --- |
-| Workspace overview | Shows event intake, active agents, recent alerts, open incidents, and scoring job status. |
-| Endpoint monitoring | Receives scoped agent check-ins and telemetry. The local runbook supports labeled synthetic events for development. |
-| Event search and alert review | Indexes supported events in OpenSearch and links alerts to the underlying evidence. |
-| AI-assisted investigations | Reviews a selected incident using event evidence and cited knowledge. The analyst reviews the result; the assistant does not execute commands or make changes. |
-| Model experiments and triage | Provides CPU-first offline benchmarks, scoring jobs, and a workflow for reviewing candidate triage models before promotion. |
-| Access and audit | Supports workspace roles, agent credential management, and administrator-only workspace audit history. |
+| **Overview** | Switch workspaces and time ranges. Follow event intake, active agents, open incidents, recent alerts and pending or failed scoring jobs. |
+| **Agents** | Enroll a local Linux host, server or VM with a stable UUID. Issue, rotate or revoke scoped credentials. Inspect heartbeat, last ingestion, queued data and stale readings. |
+| **Host & Network** | Compare OS-reported permanent, first observed, baseline and current MAC addresses. Inspect IPv4 and IPv6 prefixes, address scope, gateways, link state and network profile. See public egress and OpenVPN state separately when configured. |
+| **Agent health** | Review CPU, memory, disk, process and connection counts, network counters and optional router summaries. Configure one- or five-minute sampling, sustained thresholds, cooldowns and maintenance periods. The endpoint collector must be running. |
+| **Assessment Lab** | Select an approved host or enter its IP. Filter imported Nmap XML by profile, service and change. Inspect ports, protocols, versions, reported OS confidence, normalized output, topology and earlier reports. |
+| **Network** | Review identity changes, baselines, approved assets, service findings, route hops, unanswered hops and flow history. Explore the map or its keyboard-accessible list. Replay synthetic packet outcomes without sending packets. |
+| **Change planning and lab tests** | Record intended MAC or LAN IP maintenance and compare it with later readings. Request one in-memory simulation or a finite schedule, approve locally, cancel a request and inspect rollback receipts. |
+| **Events and Scoring** | Search indexed, redacted events and inspect delivery and scoring failures. Review evidence from supported authentication, application, network, resource and model detectors. |
+| **Findings, Alerts and Incidents** | Follow unexpected exposure, advisory matches, identity changes and log or resource anomalies. Inspect grouped timelines, source observations, severity and review outcomes. |
+| **Advisories** | Search CVEs, inspect CISA KEV membership, NVD and OSV metadata, vendor assessments, package versions, affected ranges and citation freshness. Insufficient version evidence stays visible. |
+| **AI Analyst** | Ask about a specific incident or network finding. Follow citations to authorized evidence and reviewed knowledge. Check uncertainty, model provenance, evidence-only results and abstentions. |
+| **Models** | Queue CPU training and evaluation, inspect data splits, drift, loss and held-out metrics, compare a candidate with rules and the active model, approve a version or roll back. |
+| **Settings and access** | Review workspace roles and administrator audit history. Switch themes, collapse the sidebar and use Ctrl+K or Command+K to find a page. |
 
-## Architecture
+### What runs where
 
-```text
-Python endpoint agent -> Django API -> PostgreSQL
-                            |
-                     indexing worker -> OpenSearch
-
-React / TypeScript console -> Django API
-                             -> optional local scoring and investigation services
-```
-
-The overview and workspace setup use **Django REST Framework, PostgreSQL, and a React/TypeScript frontend built with Vite**. **OpenSearch** is needed for indexed event search, not for opening the overview. Local ML and AI investigation services have separate setup requirements.
+- The dashboard and report comparison work with Django, PostgreSQL and the React client. A fresh database starts empty. The background worker processes monitoring and scoring jobs.
+- Endpoint collection is read-only by default. Approved local authentication, system and application logs are optional. The agent keeps a bounded local queue through outages. Reuse its private state directory to preserve identity.
+- Port review reads approved offline reports. A profile filters stored results. The application neither launches scans nor executes arbitrary commands. Route and flow views require observations from an authorized source. The packet simulator is synthetic.
+- **Simulate MAC now** requests one cycle without a schedule. It requires confirmation on the enrolled machine and leaves physical interfaces unchanged. Real network changes and VPN connections stay with the authorized local administrator. Public egress checks and public advisory refresh are opt-in.
+- Workspace roles control access. Administrators manage enrollment and approvals. Analyst views mask sensitive network details. The AI can explain evidence but cannot execute commands, change configuration or promote models.
 
 ## Quick start
 
-Run this on a Linux development machine. You need **Git, CPython 3.12 with venv, Node.js 24 with npm 11, and PostgreSQL 16** (or another release supported by Django 5.2).
+Use a disposable Linux development environment with Git, CPython 3.12 and venv, Node.js 24, npm 11 and PostgreSQL 16. Use the native v3 services on `main`. The historical launchers and Java, Go and Docker components are retained for reference. The core dashboard needs no GPU, hosted AI account or container runtime.
 
-### 1. Check out v3 and prepare PostgreSQL
+### 1. Prepare the database and API
 
 ```bash
 git clone --branch main https://github.com/pratikyelwande/SIEM.git
 cd SIEM
-```
-
-Have your local database administrator create an empty development database and a dedicated login. The commands below assume both are named `siem`. Follow the [database setup in the native runbook](docs/native.md#accounts-and-registry) for authentication. Do not reuse a production database.
-
-### 2. Start the API
-
-From the repository root:
-
-```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r services/django/requirements.txt
+```
 
+Have a database administrator create a dedicated development login and empty database. The examples use `siem` for both. Follow [database setup and authentication](docs/native.md#accounts-and-registry) and configure a private PostgreSQL password file or authenticated local socket.
+
+Run the following in Bash from the repository root. The first run generates a private Django key under the ignored `.local/` directory. Reuse it for subsequent runs.
+
+```bash
+umask 077
+mkdir -p .local
+if [ ! -e .local/django-secret ]; then
+  python -c 'import secrets; print(secrets.token_urlsafe(64))' > .local/django-secret
+fi
+export SIEM_SECRET_KEY="$(cat .local/django-secret)"
 export PGHOST=127.0.0.1 PGPORT=5432 PGUSER=siem PGDATABASE=siem
-export SIEM_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(64))')"
 python services/django/manage.py check
 python services/django/manage.py migrate --plan
+```
+
+Check that the plan targets the new development database before applying it.
+
+```bash
 python services/django/manage.py migrate
 python services/django/manage.py runserver 127.0.0.1:8000
 ```
 
-For subsequent runs, reuse the same `SIEM_SECRET_KEY` from a private environment file or secret manager. Do not commit it or database credentials.
+### 2. Start the console
 
-### 3. Start the frontend
-
-In a second terminal, from the repository root:
+In another terminal from the repository root, run the following commands.
 
 ```bash
 cd frontend
@@ -74,28 +83,127 @@ npm ci --ignore-scripts
 npm run dev
 ```
 
-Open [http://127.0.0.1:5173](http://127.0.0.1:5173) and create a local account. Signup does not grant workspace access. A trusted operator must grant the account a role using the [workspace access instructions](docs/native.md#accounts-and-registry). Sign back in or reload, then open **Overview**. An empty workspace is expected before event ingestion.
+Open [http://127.0.0.1:5173](http://127.0.0.1:5173) and create an account. Vite proxies `/api` to Django. Keep both development servers on loopback and use the same browser hostname throughout.
 
-To try indexed event search with synthetic events, continue with the [native event search setup](docs/native.md#native-event-search) and [fixture replay](docs/native.md#read-only-endpoint-and-replay). Set up those optional services separately; do not expose the development servers publicly.
+### 3. Grant workspace access and start monitoring
 
-## Documentation
+Signup creates an account without workspace privileges. A trusted local operator should verify the account and replace the example email below. In a third terminal from the repository root, use the same database and key as the API.
 
-| Guide | Where to start |
+```bash
+source .venv/bin/activate
+export SIEM_SECRET_KEY="$(cat .local/django-secret)"
+export PGHOST=127.0.0.1 PGPORT=5432 PGUSER=siem PGDATABASE=siem
+python services/django/manage.py grant_access operator@example.org Lab admin
+python services/django/manage.py monitor_ops --watch
+```
+
+Reload the console and select **Lab**. Use the `analyst` role for a reviewer. These commands start the application and monitoring worker. Endpoint collectors, search indexing and private model services each have separate setup.
+
+## Try the demo
+
+### Compare two service reports without a scanner
+
+From a new shell in the repository root, generate two small fixture files with the included test helper. The files contain a documentation address and synthetic services.
+
+```bash
+source .venv/bin/activate
+python - <<'PY'
+from pathlib import Path
+from tempfile import mkdtemp
+from scripts.synthetic_inventory import sample
+
+folder = Path(mkdtemp(prefix="siem-reports-"))
+(folder / "before.xml").write_bytes(sample())
+(folder / "after.xml").write_bytes(sample(True))
+print(folder)
+PY
+```
+
+1. In **Assessment Lab → Asset approvals**, approve `192.0.2.20` in the disposable workspace and select **Synthetic fixture**.
+2. Return to **Assessment Lab → Import Nmap XML**, select the approved fixture and import `before.xml` followed by `after.xml`.
+3. Open **Port review**. Select the fixture and change **Profile**. Use **Reports** to inspect the earlier observation or **Compare reports** to choose a comparison.
+4. Open **Findings** to review the exposure and follow the report evidence. To exercise incident creation, link a separately enrolled fixture agent when approving the asset, set the new exposure to **Unexpected** and run the monitoring worker. An unlinked asset can produce a finding without an incident. A port number alone cannot establish a vulnerability.
+
+| Reported port | Before | After | Interpretation |
+| --- | --- | --- | --- |
+| TCP 80 | Closed | Open | Newly open |
+| TCP 22 | Open | Closed | Confirmed closure |
+| TCP 443 | Open, HTTP | Open, HTTPS | Reported service changed |
+| TCP 8080 | Open | Omitted | Unobserved in the second report |
+
+The importer deduplicates repeat submissions. It accepts bounded, DTD-free Nmap XML and rejects script results. See [report format and approval rules](docs/network.md#phase-12b--operator-reports).
+
+### Connect a Linux endpoint
+
+For a **new test endpoint** on the same machine, use a fresh private state directory in the activated Python environment. For a machine already enrolled, reuse its existing directory and credentials. Never issue a second identity just because an address changed.
+
+```bash
+export STATE="$PWD/.local/demo-agent"
+python -m python_agent --state "$STATE" --identity
+```
+
+Register the displayed UUID under **Agents** and transfer the issued credential privately. Enter it only at the hidden prompt. The following loopback URL assumes the endpoint and API share the machine.
+
+```bash
+python -m python_agent --state "$STATE" --enroll http://127.0.0.1:8000
+python -m python_agent --state "$STATE" --fixture tests/fixtures/auth.jsonl
+```
+
+Check **Agents** for the heartbeat. Indexed **Events** requires the [OpenSearch index and delivery worker](docs/native.md#native-event-search). To display the SIEM server under **Host & Network**, set `SIEM_HOST_AGENT_ID` to the existing server UUID in Django, restart the API and submit a [read-only inventory](docs/network.md#read-only-linux-inventory). For remote endpoints use authorized private connectivity and authenticated HTTPS.
+
+## Architecture
+
+```text
+Linux agent ──────────────┐
+                          ├── Django REST API ─── PostgreSQL
+React + TypeScript UI ────┘          │                 │
+                                     │          background workers
+                                     │                 │
+                            private FastAPI       OpenSearch
+                           scoring and retrieval  events, flows, knowledge
+```
+
+PostgreSQL stores workspace access, agent state, observations, job records, reviews, audits and model metadata. The endpoint uses local SQLite for its identity, credentials, cursors and queued messages. Model artifacts stay in private storage. The frontend only talks to the application API.
+
+| Optional capability | Setup |
 | --- | --- |
-| Local setup, workspace UI, and verification | [Native Linux runbook](docs/native.md) |
-| HTTP API and data contracts | [API specification](docs/architecture/api.yaml) |
-| Model experiments and limitations | [ML runbook](docs/ml/README.md) |
-| Incident investigation and evidence | [AI Analyst guide](docs/analyst.md) |
-| Network visibility and endpoint monitoring | [Network guide](docs/network.md) and [host health](docs/phase-reports/phase-8.6.md) |
-| Free advisory feeds and training data | [Advisory guide](docs/advisories.md) |
-| Isolated lab tests | [Lab guide](docs/lab.md) |
-| Managed model training and rollback | [Incident triage](docs/learning.md) |
-| Latest verified workspace milestone | [Phase 11 report](docs/phase-reports/phase-11.md) |
+| Search and flow history | Configure [OpenSearch and indexing](docs/native.md#native-event-search) and the [flow index](docs/network.md#replay-in-an-isolated-workspace). |
+| Health and local logs | Install [agent health dependencies](docs/native.md#phase-86--local-linux-host-and-future-servers) and run an authorized collector on the endpoint. |
+| Advisory enrichment | Load [offline advisory records and vendor assessments](docs/advisories.md). Public refresh requires an explicit operator choice. |
+| Cited investigations | Configure the [private retrieval and inference services](docs/analyst.md) and publish reviewed knowledge for the workspace. |
+| Model training | Use the [CPU environment](docs/ml/README.md), a private artifact directory and the [training worker](docs/learning.md). Training starts disabled. |
 
-## Project status
+### Models and evaluation
 
-SIEM v3 is a development and evaluation project, not a production deployment guide. Start with synthetic telemetry and a disposable local workspace. Before collecting real telemetry, establish authorization, access controls, and retention rules.
+The offline experiments cover completed connections from KDD Cup 1999 and eight-event windows from the Loghub BGL sample. The repository includes [split provenance](docs/ml/split-v1.json), [classical results](docs/ml/classical-v1.json), [neural results](docs/ml/deep-v1.json), [Transformer results](docs/ml/transformer-v1.json) and [dataset limitations](docs/ml/data-card.md).
+
+Managed triage evaluates previously alerted incidents using logistic regression, an MLP, an autoencoder, an LSTM or a Transformer. Local evaluation separates hosts and time periods and compares candidates with rule alerts and the active model. Unreviewed predictions do not become labels. An administrator reviews a candidate before promotion and can revert an approved version. Benchmark scores do not measure missed attacks across an entire network.
+
+## Verification
+
+Run these checks with the Django environment active and a disposable PostgreSQL configuration. The Django test role needs permission to create a separate test database.
+
+```bash
+python services/django/manage.py check
+python services/django/manage.py makemigrations --check --dry-run
+python services/django/manage.py migrate --check
+python -m unittest discover -s tests
+(cd services/django && python manage.py test)
+(cd frontend && npm test && npm run typecheck && npm run lint && npm run build)
+```
+
+Use the separate [ML test environment](docs/ml/README.md#native-linux-setup) for `python -m pytest -q ml/tests`. Browser replays require a disposable fixture workspace. The [verification report](docs/phase-reports/network-ops.md) distinguishes local Linux checks from simulated results and lists outstanding hardware and integration tests.
+
+## Runbooks
+
+- [Native Linux setup](docs/native.md) · [Network operations](docs/native.md#network-operations-operator-runbook) · [HTTP API](docs/architecture/api.yaml)
+- [Port review](docs/native.md#review-ports-by-ip) · [Host identity and maintenance](docs/native.md#plan-and-verify-a-mac-change) · [One-time and scheduled simulations](docs/lab.md)
+- [Event collection](docs/native.md#read-only-endpoint-and-replay) · [Detection and review](docs/native.md#scoring-and-review) · [Network retention](docs/network.md#phase-12e--findings-and-retention)
+- [AI Analyst](docs/analyst.md) · [Advisory evidence](docs/advisories.md) · [Model evaluation and rollback](docs/learning.md)
+- [Phase 12 report](docs/phase-reports/phase-12.md) · [Backup and restore checks](docs/native.md#verification-and-backuprestore)
+
+This is a development and evaluation project. Use disposable data first. Define access, retention and recovery procedures before collecting real telemetry. Keep credentials, local agent state, captures, datasets and model weights outside Git.
 
 ## License
 
-The project's original code is licensed under the [MIT License](LICENSE). Third-party dependencies and datasets remain subject to their own terms. See the [research data card](docs/ml/data-card.md) for dataset attribution and use restrictions.
+Original project code is covered by the [MIT License](LICENSE). Third-party dependencies and datasets retain their own terms. See the [research data card](docs/ml/data-card.md) for attribution and use restrictions.

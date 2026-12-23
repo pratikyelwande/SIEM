@@ -24,12 +24,14 @@ const detector = (row: Pick<ScoreJob, "detector" | "source">) =>
     ? "Network identity rule"
     : row.detector === "transformer"
       ? "BGL Transformer"
-      : "Authentication rule") +
+      : row.detector === "auth_failures"
+        ? "Authentication rule"
+        : row.detector.replace(/_/g, " ")) +
   (row.source === "fixture"
     ? " · Fixture"
     : row.source === "linux.network"
       ? " · Linux network"
-      : " · Linux auth");
+      : " · " + row.source);
 
 async function load(
   screen: Screen,
@@ -216,7 +218,20 @@ function Actions({
   const retry = useRef({ body: "", id: "" });
   type Action =
     | Omit<Extract<ReviewAction, { action: "feedback" }>, "request_id">
-    | Omit<Exclude<ReviewAction, { action: "feedback" }>, "request_id">;
+    | Omit<
+        Extract<
+          ReviewAction,
+          { action: "claim" | "release" | "resolve" | "reopen" }
+        >,
+        "request_id"
+      >
+    | Omit<
+        Extract<
+          ReviewAction,
+          { action: "raise" | "lower" | "dismiss" | "note" }
+        >,
+        "request_id"
+      >;
   async function act(data: Action) {
     if (busy) return;
     setError("");
@@ -236,17 +251,19 @@ function Actions({
   }
   return (
     <div className="space-y-4 border-y border-zinc-800 py-5">
-      {item.source !== "fixture" && (
-        <Triage
-          key={item.id}
-          item={item}
-          admin={
-            !!user?.memberships.some(
-              (m) => m.workspace_id === item.workspace_id && m.role === "admin",
-            )
-          }
-        />
-      )}
+      {item.source !== "fixture" &&
+        ["auth_failures", "identity_change"].includes(item.detector) && (
+          <Triage
+            key={item.id}
+            item={item}
+            admin={
+              !!user?.memberships.some(
+                (m) =>
+                  m.workspace_id === item.workspace_id && m.role === "admin",
+              )
+            }
+          />
+        )}
       {managed && (
         <div className="flex gap-3">
           {item.status === "open" ? (
@@ -285,6 +302,7 @@ function Actions({
           if (
             decision === "confirmed" ||
             decision === "false_positive" ||
+            decision === "expected" ||
             decision === "uncertain"
           )
             act({
@@ -300,9 +318,10 @@ function Actions({
             <option value="" disabled>
               Choose a decision
             </option>
-            <option value="confirmed">Confirmed</option>
+            <option value="confirmed">Confirmed finding</option>
+            <option value="expected">Expected change</option>
             <option value="false_positive">False positive</option>
-            <option value="uncertain">Uncertain</option>
+            <option value="uncertain">Insufficient evidence</option>
           </select>
         </label>
         <label className="flex-1 min-w-48 grid gap-2">
@@ -318,6 +337,41 @@ function Actions({
           Save feedback
         </Button>
       </form>
+      {managed && (
+        <form
+          className="flex flex-wrap gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const f = new FormData(e.currentTarget);
+            const action = f.get("change");
+            if (
+              action === "note" ||
+              action === "raise" ||
+              action === "lower" ||
+              action === "dismiss"
+            )
+              void act({ action, note: String(f.get("message") || "") });
+          }}
+        >
+          <select name="change" aria-label="Case action" className={field}>
+            <option value="note">Add case note</option>
+            <option value="raise">Set high severity</option>
+            <option value="lower">Set medium severity</option>
+            {item.status !== "resolved" && (
+              <option value="dismiss">Dismiss incident</option>
+            )}
+          </select>
+          <input
+            className={field + " min-w-0 flex-1"}
+            name="message"
+            aria-label="Case note"
+            required
+            maxLength={500}
+            placeholder="Reason or supporting evidence"
+          />
+          <Button disabled={busy}>Record action</Button>
+        </form>
+      )}
       {error && (
         <p role="alert" className="text-rose-300">
           {error}
@@ -337,6 +391,7 @@ function Severity({ value }: { value: string }) {
 
 export default function Review({ screen }: { screen: Screen }) {
   const { id } = useParams();
+  const scopes = useAppSelector((s) => s.auth.user?.memberships) ?? [];
   const [query, setQuery] = useSearchParams();
   const page = Number(query.get("page") || 1);
   const state = query.get("state") || "";
@@ -387,6 +442,19 @@ export default function Review({ screen }: { screen: Screen }) {
           Refresh
         </Button>
       </div>
+      {screen === "alerts" && !id && (
+        <div className="flex gap-4 flex-wrap">
+          {scopes.map((m) => (
+            <Link
+              key={m.workspace_id}
+              className={link}
+              to={"/network?view=findings&workspace=" + m.workspace_id}
+            >
+              Service alerts · {m.name}
+            </Link>
+          ))}
+        </div>
+      )}
       {id && (
         <Link className={link} to={"/" + screen}>
           All {screen}
@@ -479,6 +547,19 @@ export default function Review({ screen }: { screen: Screen }) {
               ? "View identity change"
               : "Investigate this alert"}
           </Link>
+          {result.data.job.detector === "identity_change" && (
+            <Link
+              className={link}
+              to={
+                "/analyst/network/" +
+                result.data.job.workspace_id +
+                "/identity/" +
+                result.data.id
+              }
+            >
+              Review with AI Analyst
+            </Link>
+          )}
           <p className="break-all text-sm">
             Agent {result.data.job.agent_id} · Scored{" "}
             {date(result.data.created)} ·{" "}
@@ -579,9 +660,18 @@ export default function Review({ screen }: { screen: Screen }) {
                 <p>
                   {t.action} {t.decision.replace("_", " ")}{" "}
                   {t.alert_id && (
-                    <Link className={link} to={"/alerts/" + t.alert_id}>
-                      View evidence
-                    </Link>
+                    <>
+                      <Link className={link} to={"/alerts/" + t.alert_id}>
+                        View evidence
+                      </Link>
+                      {" · "}
+                      <Link
+                        className={link}
+                        to={"/analyst/" + result.data.id + "?alert=" + t.alert_id}
+                      >
+                        Ask AI Analyst
+                      </Link>
+                    </>
                   )}
                 </p>
                 {t.note && <p className="break-words">{t.note}</p>}

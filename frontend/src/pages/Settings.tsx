@@ -147,7 +147,8 @@ export default function Settings() {
             </p>
             <p>
               Event receipts and search copies have no automatic expiry by
-              default. Health sample cleanup is a local operator action.
+              default. Health and network cleanup require explicit local
+              operator action. Linked network evidence is protected.
             </p>
             <p>
               Offline advisory imports use operator-approved files. Review feed

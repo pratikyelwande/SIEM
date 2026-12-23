@@ -1,0 +1,126 @@
+.host-identity {
+  padding: clamp(1rem, 2vw, 1.6rem);
+  display: grid;
+  gap: 1rem;
+  overflow-wrap: anywhere;
+}
+.host-identity select {
+  background: var(--surface-solid);
+  border-color: var(--line-strong);
+  height: 2.3rem;
+}
+.host-identity .ui-pill {
+  margin-left: 0.5rem;
+}
+.host-values {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.5rem;
+  background: var(--surface-elevated);
+  border: 1px solid var(--line);
+  padding: 1rem;
+  border-radius: 0.8rem;
+}
+.host-values dt {
+  color: var(--dim);
+  font-size: 0.78rem;
+  margin-bottom: 0.35rem;
+}
+.host-values dd {
+  font-family: ui-monospace, monospace;
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+}
+.host-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+.host-actions > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.8rem 0.3rem;
+}
+.host-actions h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 600;
+}
+.host-actions p {
+  color: var(--dim);
+  font-size: 0.85rem;
+  max-width: 48ch;
+  flex: 1;
+}
+.host-actions > div > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  font-size: 0.82rem;
+}
+.host-more {
+  border-top: 1px solid var(--line);
+  padding-top: 1rem;
+}
+.host-more summary {
+  cursor: pointer;
+  font-weight: 500;
+}
+.host-extra {
+  margin-top: 0.9rem;
+  background: transparent;
+  padding: 0;
+  border: 0;
+  row-gap: 1rem;
+}
+.host-extra dd {
+  font-size: 0.82rem;
+}
+.host-more h3 {
+  display: inline-block;
+  margin-right: 0.7rem;
+}
+.host-more h3 + p {
+  display: inline;
+  color: var(--dim);
+  font-size: 0.82rem;
+}
+.host-more details {
+  font-size: 0.82rem;
+  line-height: 1.65;
+}
+.host-more details button {
+  margin: 0.5rem 0;
+}
+@media (max-width: 760px) {
+  .host-actions,
+  .host-values {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.7rem;
+  }
+  .host-values:not(.host-extra) > div {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+  }
+  .host-values dt {
+    margin: 0;
+  }
+  .host-values dd {
+    font-size: 0.82rem;
+  }
+  .host-actions > div {
+    padding: 0;
+  }
+  .host-actions > div + div {
+    border-top: 1px solid var(--line);
+    padding-top: 0.8rem;
+  }
+  .host-actions > div > div {
+    gap: 0.7rem;
+  }
+}
