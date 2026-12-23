@@ -620,6 +620,9 @@ function Runs({ kind, ws }: { kind: string; ws: number }) {
 }
 
 export default function Network() {
+  const [params] = useSearchParams();
+  const focused =
+    params.get("view") === "planning" && !!params.get("interface_id");
   const [client] = useState(
     () =>
       new QueryClient({
@@ -636,13 +639,15 @@ export default function Network() {
   return (
     <QueryClientProvider client={client}>
       <div className="space-y-6 text-sm">
-        <div className="flex justify-between items-center">
-          <h1 className="text-2xl font-semibold">Network</h1>
-          <Button variant="outline" onClick={reload}>
-            <RefreshCw />
-            Refresh
-          </Button>
-        </div>
+        {!focused && (
+          <div className="flex justify-between items-center">
+            <h1 className="text-2xl font-semibold">Network</h1>
+            <Button variant="outline" onClick={reload}>
+              <RefreshCw />
+              Refresh
+            </Button>
+          </div>
+        )}
         <NetworkTabs
           key={revision}
           runs={(kind, ws) => <Runs key={kind + ws} kind={kind} ws={ws} />}

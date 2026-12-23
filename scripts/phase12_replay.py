@@ -10,6 +10,18 @@ def exercise(page, state, identity, mail, workspace):
     page.set_default_timeout(25000)
 
     def click(label, role="link"):
+        if label in {
+            "Asset approvals",
+            "Packet simulator",
+            "Flow history",
+            "Route hops",
+            "Service alerts",
+        }:
+            picker = page.get_by_label("More network views", exact=True)
+            if page.viewport_size["width"] <= 760:
+                picker = page.get_by_label("Network view", exact=True)
+            picker.select_option(label=label)
+            return
         page.get_by_role(role, name=label, exact=True).click()
 
     def seen(label):
@@ -37,6 +49,7 @@ def exercise(page, state, identity, mail, workspace):
     click("Overview")
     seen("Network Identity")
     click("Agent details")
+    page.get_by_text("MAC history, IPv6 and public addresses", exact=True).click()
     seen("Permanent MAC · OS")
     seen("Stale")
     seen("Failed")

@@ -491,6 +491,15 @@ const networkInterface = z.object({
 });
 const counter = z.number().int().nonnegative();
 export const maintenance = z.object({
+  readings: z
+    .object({
+      previous: z.string().nullable(),
+      previous_at: when.nullable(),
+      latest: z.string().nullable(),
+      latest_at: when.nullable(),
+      matched_at: when.nullable(),
+    })
+    .nullish(),
   requested: z.string().nullish(),
   id: uuid,
   interface: uuid,

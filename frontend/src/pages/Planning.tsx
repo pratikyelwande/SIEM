@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import MacReadings from "./MacReadings";
+import { macError } from "@/lib/macPlan";
 import { Shuffle } from "lucide-react";
 import { networkApi, maintenance, request, message } from "@/lib/api";
 import { randomMac, randomPrivateIp } from "@/lib/randomizer";
@@ -18,6 +20,7 @@ export default function Planning({ ws, admin }: Scope) {
   const [kind, choose] = useState(
       ["simulation", "ip", "mac"].includes(action) ? action : "inventory",
     ),
+    [selection, selectInterface] = useState(pinned),
     [requested, setRequested] = useState(""),
     [notice, say] = useState(""),
     [busy, wait] = useState(false);
@@ -25,24 +28,43 @@ export default function Planning({ ws, admin }: Scope) {
     queryKey: ["plan-interfaces", ws, i, pinned],
     queryFn: ({ signal }) => networkApi.inventory(i, "", pinned, signal, ws),
   });
+  const selected =
+    interfaces.data?.results.find((v) => v.id === selection) ??
+    interfaces.data?.results[0];
+  const [problem, setProblem] = useState("");
   const windows = useQuery({
-    queryKey: ["windows", ws, w],
+    queryKey: ["windows", ws, w, pinned],
+    refetchInterval: kind === "mac" ? 30000 : false,
     queryFn: ({ signal }) =>
-      get(ws, "windows/?page=" + w, page(maintenance), signal),
+      get(
+        ws,
+        "windows/?page=" +
+          w +
+          (pinned ? "&interface=" + encodeURIComponent(pinned) : ""),
+        page(maintenance),
+        signal,
+      ),
   });
   const jobs = useQuery({
     queryKey: ["schedules", ws, n],
     queryFn: ({ signal }) =>
       get(ws, "schedules/?page=" + n, page(scheduled), signal),
-    refetchInterval: 10000,
+    refetchInterval:
+      kind === "simulation" || kind === "inventory" ? 10000 : false,
   });
   const planned = kind === "ip" || kind === "mac";
   const label = (id: string) => {
     const v = interfaces.data?.results.find((x) => x.id === id);
-    return v ? v.agent_name + " · " + v.name + " · " + v.source : id;
+    return v
+      ? v.agent_name +
+          " · " +
+          v.name +
+          (v.source === "fixture" ? " · fixture" : "")
+      : id;
   };
   async function save(action: string, body: object) {
     wait(true);
+    setProblem("");
     say("");
     try {
       await request(root(ws) + action, body);
@@ -55,27 +77,41 @@ export default function Planning({ ws, admin }: Scope) {
       );
       go(1);
       windowsPage(1);
-      await Promise.all([jobs.refetch(), windows.refetch()]);
+      await (action === "windows/" ? windows.refetch() : jobs.refetch());
       return true;
     } catch (e) {
-      say(message(e));
+      setProblem(message(e));
       return false;
     } finally {
       wait(false);
     }
   }
   return (
-    <div className="space-y-4">
+    <div className="change-workflow space-y-4" data-planned={planned}>
       {admin && (
         <section className="panel">
-          <h2>Plan a change or schedule a check</h2>
+          <h2>
+            {kind === "mac"
+              ? "Plan MAC change"
+              : kind === "ip"
+                ? "Plan LAN IP change"
+                : kind === "simulation"
+                  ? "Schedule MAC simulation"
+                  : "Schedule a reading"}
+          </h2>
           <small>
-            Times use your browser’s time zone. Only the local operator changes
-            network settings. Simulations use a separate in-memory profile.
+            {planned
+              ? "Save a maintenance window, then make the change locally. SIEM checks later agent readings."
+              : "Approve the schedule on the enrolled machine before it starts."}{" "}
+            Times use {Intl.DateTimeFormat().resolvedOptions().timeZone}.
           </small>
           {interfaces.data ? (
             <>
               <form
+                onChange={() => {
+                  setProblem("");
+                  say("");
+                }}
                 className="space-y-3"
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -87,6 +123,33 @@ export default function Planning({ ws, admin }: Scope) {
                     interface: f.get("interface"),
                     start: instant("start"),
                   };
+                  if (!selected || selected.id !== shared.interface) {
+                    setProblem("Select the interface again.");
+                    return;
+                  }
+                  if (kind === "mac") {
+                    const error = macError(requested, selected.current.mac);
+                    if (error) {
+                      setProblem(error);
+                      return;
+                    }
+                  }
+                  if (
+                    planned &&
+                    Date.parse(instant("end")) <=
+                      Math.max(Date.now(), Date.parse(shared.start))
+                  ) {
+                    setProblem(
+                      "End must be after the start and still in the future.",
+                    );
+                    return;
+                  }
+                  if (!planned && Date.parse(shared.start) <= Date.now()) {
+                    setProblem(
+                      "Choose a future start with time for local approval.",
+                    );
+                    return;
+                  }
                   if (planned) {
                     void save("windows/", {
                       ...shared,
@@ -117,7 +180,17 @@ export default function Planning({ ws, admin }: Scope) {
                 <div className="row">
                   <label>
                     Interface{" "}
-                    <select required name="interface">
+                    <select
+                      required
+                      name="interface"
+                      value={selected?.id ?? ""}
+                      onChange={(e) => {
+                        selectInterface(e.target.value);
+                        setRequested("");
+                        setProblem("");
+                        say("");
+                      }}
+                    >
                       {interfaces.data.results.map((v) => (
                         <option key={v.id} value={v.id}>
                           {label(v.id)}
@@ -132,6 +205,8 @@ export default function Planning({ ws, admin }: Scope) {
                       value={kind}
                       onChange={(e) => {
                         choose(e.target.value);
+                        say("");
+                        setProblem("");
                         setRequested("");
                       }}
                     >
@@ -142,7 +217,28 @@ export default function Planning({ ws, admin }: Scope) {
                     </select>
                   </label>
                 </div>
-                <div className="row">
+                {planned && selected && (
+                  <div className="plan-current">
+                    <span>
+                      Last observed {kind === "mac" ? "MAC" : "LAN addresses"}
+                    </span>
+                    <strong className="host-private">
+                      {kind === "mac"
+                        ? (selected.current.mac ?? "Unknown")
+                        : selected.current.addresses
+                            .map((v) => v.value)
+                            .join(", ") || "Unknown"}
+                    </strong>
+                    <small>
+                      {date(selected.current.observed)} ·{" "}
+                      {Date.now() - Date.parse(selected.current.observed) >
+                      300000
+                        ? "Stale reading"
+                        : "Agent reading"}
+                    </small>
+                  </div>
+                )}
+                <div className="row plan-fields">
                   <label>
                     Start{" "}
                     <input
@@ -198,11 +294,11 @@ export default function Planning({ ws, admin }: Scope) {
                             : "Randomize private IP"}
                         </button>
                       </div>
-                      <small className="w-full">
+                      <details className="w-full"><summary>About generated values</summary><small>
                         {kind === "mac"
                           ? "Generates a valid unicast locally-administered MAC (02:xx:…) for recording this planned window. Apply real changes locally as the OS admin."
                           : "Generates a valid RFC 1918 private /24 LAN address for recording this planned window. Apply real changes locally via OS/router admin."}
-                      </small>
+                      </small></details>
                       <input
                         required
                         name="reason"
@@ -251,11 +347,16 @@ export default function Planning({ ws, admin }: Scope) {
           ) : (
             <Result error={interfaces.error} />
           )}
-          <p role="status">{notice}</p>
+          {problem && (
+            <p role="alert" className="text-amber-300">
+              {problem}
+            </p>
+          )}
+          {notice && !problem && <p role="status">{notice}</p>}
         </section>
       )}
-      <section className="panel">
-        <h2>Schedules</h2>
+      <details className="panel schedule-log" open={!planned}>
+        <summary>Schedules{jobs.data && " · " + jobs.data.count}</summary>
         {jobs.error || !jobs.data ? (
           <Result error={jobs.error} />
         ) : (
@@ -361,31 +462,40 @@ export default function Planning({ ws, admin }: Scope) {
             <Pages total={jobs.data.count} n={n} go={go} />
           </>
         )}
-      </section>
-      <section className="panel">
-        <h2>Maintenance windows</h2>
+      </details>
+      <details className="panel maintenance-log" open={planned}>
+        <summary>
+          Maintenance windows{windows.data && " · " + windows.data.count}
+        </summary>
         {windows.data ? (
           <>
             {!windows.data.count && "No windows."}
             {windows.data.results.map((v) => (
-              <p key={v.id}>
-                {label(v.interface)} · {v.kind.toUpperCase()} · {date(v.start)}{" "}
-                → {date(v.end)} {v.owner && " · Owner " + v.owner} {v.reason}{" "}
-                {v.requested && (
-                  <span className="break-all"> · Requested {v.requested}</span>
-                )}{" "}
-                · Actor unknown ·{" "}
-                <Link to={"/network?interface_id=" + v.interface}>
-                  Check observations
-                </Link>
-              </p>
+              <article className="line space-y-2" key={v.id}>
+                <MacReadings window={v} />
+                <p>
+                  {label(v.interface)} · {v.kind.toUpperCase()} ·{" "}
+                  {date(v.start)} → {date(v.end)}{" "}
+                  {v.owner && " · Owner " + v.owner} {v.reason}{" "}
+                  {v.requested && !v.readings && (
+                    <span className="break-all">
+                      {" "}
+                      · Requested {v.requested}
+                    </span>
+                  )}{" "}
+                  · Actor unknown ·{" "}
+                  <Link to={"/network?interface_id=" + v.interface}>
+                    Check observations
+                  </Link>
+                </p>
+              </article>
             ))}
             <Pages n={w} total={windows.data.count} go={windowsPage} />
           </>
         ) : (
           <Result error={windows.error} />
         )}
-      </section>
+      </details>
     </div>
   );
 }

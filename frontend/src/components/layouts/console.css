@@ -128,7 +128,11 @@
   place-items: center;
   flex: none;
   border-radius: 100%;
-  background: linear-gradient(135deg, rgba(94, 234, 212, 0.28), rgba(56, 189, 248, 0.22));
+  background: linear-gradient(
+    135deg,
+    rgba(94, 234, 212, 0.28),
+    rgba(56, 189, 248, 0.22)
+  );
   border: 1px solid rgba(94, 234, 212, 0.3);
   color: #f0fdfa;
   width: 32px;
@@ -278,4 +282,15 @@
   #content :where(.flex) {
     min-width: 0;
   }
+}
+.rail-tools summary.nav-label {
+  display: list-item;
+  list-style: revert;
+  cursor: pointer;
+  margin-block: 1rem;
+  padding-block: 0.5rem;
+  color: var(--dim);
+}
+.rail-tools summary.nav-label:hover {
+  color: var(--mint);
 }

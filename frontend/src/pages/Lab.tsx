@@ -43,6 +43,45 @@ function Reading({
   );
 }
 
+function LocalApproval({ row }: { row: LabChange }) {
+  const [status, say] = useState("");
+  const command =
+    'python -m python_agent.lab --state "${STATE:?Set STATE to your enrolled directory}" --request ' +
+    row.request_id +
+    " --simulate-once";
+  return (
+    <section className="rounded-xl border border-teal-500/40 p-4 space-y-3">
+      <h4 className="font-semibold">Confirm on the enrolled machine</h4>
+      <p>
+        Open a local terminal in the repository. Set <code>STATE</code> to this
+        agent’s existing enrollment directory. Review the request and type the
+        confirmation before {stamp(row.expires)}.
+      </p>
+      <code className="block break-all">{command}</code>
+      <Button
+        type="button"
+        variant="outline"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(command);
+            say("Command copied. Review it in the local terminal.");
+          } catch {
+            say(
+              "Select and copy the command above. Clipboard access is unavailable.",
+            );
+          }
+        }}
+      >
+        Copy simulation command
+      </Button>
+      <p role="status">{status}</p>
+      <p className={dim}>
+        This runs one in-memory cycle. The enrolled machine’s MAC and IP stay
+        unchanged.
+      </p>
+    </section>
+  );
+}
 function RecordView({
   row,
   admin,
@@ -117,10 +156,20 @@ function RecordView({
         )}
         {row.finished && <> · Closed {stamp(row.finished)}</>}
       </p>
+      {admin && row.status === "expired" && !row.runs.length && (
+        <p>
+          The approval deadline passed before any run. Request a new test when
+          you have the local terminal ready.
+        </p>
+      )}
+      {admin &&
+        row.status === "requested" &&
+        row.backend === "simulator" &&
+        row.cycles === 1 && <LocalApproval row={row} />}
       {admin && row.status === "requested" && (
         <details>
           <summary className={link + " cursor-pointer"}>
-            Local approval instructions
+            Local approval instructions · private policy file
           </summary>
           <p>
             On the enrolled machine, preview the request with the agent’s state
@@ -129,7 +178,8 @@ function RecordView({
             Review the risk before using --approve and confirming locally.
           </p>
           <code className="break-all">
-            python -m python_agent.lab --request {row.request_id}
+            python -m python_agent.lab --state &quot;$STATE&quot; --request{" "}
+            {row.request_id}
           </code>
           <pre className="whitespace-pre-wrap break-all text-xs bg-zinc-900 p-3 mt-2">
             {JSON.stringify(
@@ -274,15 +324,14 @@ function AgentLab({ id }: { id: string }) {
       {data && (
         <>
           <p className="break-all">
-            {data.name} · {id} ·{" "}
-            {data.admin ? "Administrator" : "Read-only history"}
+            {data.name} · {data.admin ? "Administrator" : "Read-only history"}
           </p>
           {data.admin && page === 1 && (
             <section className={panel}>
-              <h2 className="text-lg font-medium">Isolated static profile</h2>
+              <h2 className="text-lg font-medium">MAC and LAN IP simulation</h2>
               <p className={dim}>
-                One disposable interface · siemlab0 · Static IPv4 only. DHCP is
-                unavailable. Public IP is observation only.
+                Request a test, confirm locally, then check rollback below. The
+                simulator uses a fixed profile on siemlab0.
               </p>
               <div className="grid sm:grid-cols-2 gap-3">
                 <Reading title="Original" value={data.original} />
@@ -292,7 +341,9 @@ function AgentLab({ id }: { id: string }) {
                 <p>Agent credential revoked. Tests disabled.</p>
               ) : locked ? (
                 <p role="status">
-                  Another test is pending or locked. Check the history below.
+                  {data.results.some((r) => r.status === "requested")
+                    ? "A test is waiting for local approval. Follow the instructions below or cancel the request."
+                    : "A test is active or awaiting recovery. Check its history below."}
                 </p>
               ) : (
                 <form
@@ -327,8 +378,8 @@ function AgentLab({ id }: { id: string }) {
                         }
                       >
                         <option value="simulator">In-memory simulation</option>
-                        <option value="namespace">
-                          Disposable Linux namespace
+                        <option disabled value="namespace">
+                          Linux namespace · requires isolated validation
                         </option>
                       </select>
                     </label>
@@ -344,27 +395,26 @@ function AgentLab({ id }: { id: string }) {
                         ))}
                       </select>
                     </label>
-                    <label>
-                      Interval in seconds
-                      <input
-                        className={control}
-                        type="number"
-                        min="5"
-                        max="30"
-                        required
-                        value={interval || ""}
-                        onChange={(e) =>
-                          setIntervalSeconds(Number(e.target.value))
-                        }
-                      />
-                    </label>
+                    {cycles > 1 && (
+                      <label>
+                        Interval in seconds
+                        <input
+                          className={control}
+                          type="number"
+                          min="5"
+                          max="30"
+                          required
+                          value={interval || ""}
+                          onChange={(e) =>
+                            setIntervalSeconds(Number(e.target.value))
+                          }
+                        />
+                      </label>
+                    )}
                   </div>
                   <p className="text-amber-200">
-                    {backend === "namespace"
-                      ? "Linux helper awaits isolated operator validation. Connectivity could be lost if isolation fails."
-                      : "Simulation uses synthetic readings and leaves host settings unchanged."}{" "}
-                    Each request expires after 15 minutes and needs local
-                    approval. Never use a management interface.
+                    Local approval expires in 15 minutes. The Linux namespace
+                    option is disabled pending isolated validation.
                   </p>
                   <label className="flex gap-2 items-start">
                     <input

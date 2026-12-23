@@ -98,3 +98,21 @@ test("randomMac and randomPrivateIp generate valid unicast LAN planning values",
   const zeroMac = randomMac((b) => b.fill(0));
   assert.equal(zeroMac, "02:00:00:00:00:01");
 });
+
+test("a MAC plan distinguishes missing, unmatched and verified observations", async () => {
+  const { planState, macError } = await import("../src/lib/macPlan.ts");
+  const start = "2026-01-01T01:00:00Z", end = "2026-01-01T02:00:00Z";
+  const within = Date.parse(start) + 500;
+  const state = { latest: null, latest_at: null, matched_at: null };
+  assert.match(planState(start, end, state, within), /Waiting/);
+  assert.match(planState(start, end, state, Date.parse(end)), /no reading/);
+  state.latest = "02:00:00:aa:11:22";
+  state.latest_at = start;
+  assert.match(planState(start, end, state, Date.parse(end)), /no matching/);
+  state.matched_at = start;
+  assert.match(planState(start, end, state, Date.parse(end)), /observed/);
+  assert.match(macError("02-00-00-AA-11-22", state.latest), /already/);
+  assert.equal(macError("02-00-00-AA-11-23", state.latest), "");
+  for (const input of ["ff:ff:ff:ff:ff:ff", "01:00:00:00:00:01", "00:00:00:00:00:00", "bogus"])
+    assert.ok(macError(input));
+});

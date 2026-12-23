@@ -37,6 +37,10 @@ def immediate(page, vm, state):
 
     row = propose()
     key = row["request_id"]
+    page.get_by_role("button", name="Copy simulation command").wait_for()
+    assert (
+        "--simulate-once" in page.locator("article").filter(has_text=key).inner_text()
+    )
     with tempfile.TemporaryDirectory(dir=state) as private:
         folder = Path(private)
         with (
@@ -97,6 +101,18 @@ def immediate(page, vm, state):
 
 def test(page):
     def link(label):
+        if label in {
+            "Asset approvals",
+            "Packet simulator",
+            "Flow history",
+            "Route hops",
+            "Service alerts",
+        }:
+            picker = page.get_by_label("More network views", exact=True)
+            if page.viewport_size["width"] <= 760:
+                picker = page.get_by_label("Network view", exact=True)
+            picker.select_option(label=label)
+            return
         page.get_by_role("link", name=label, exact=True).first.click()
 
     def see(text):
@@ -171,8 +187,21 @@ def test(page):
         page.go_back()
         page.go_back()
     link("Review with AI Analyst")
-    page.get_by_role("button", name="Explain finding").click()
-    see("Evidence only")
+    with page.expect_response(
+        lambda r: "/analysis/service/" in r.url and r.request.method == "POST"
+    ) as result:
+        page.get_by_role("button", name="Explain finding").click()
+    assert result.value.ok
+    assessment = result.value.json()
+    assert assessment["fixture"] and len(assessment["citations"]) == 2
+    assert assessment["citations"][0]["id"] != assessment["citations"][1]["id"]
+    if assessment["status"] == "grounded":
+        assert assessment["inference"]
+        see("Cited assessment")
+    else:
+        assert assessment["status"] == "evidence_only" and not assessment["inference"]
+        see("Evidence only")
+    see("Observation")
     print(
         "PASS packet simulation, route gaps, keyboard map, scoped finding and cited review"
     )
@@ -208,10 +237,54 @@ def test(page):
         )
     page.goto("/host")
     page.get_by_role("heading", name="VPN connection", exact=True).wait_for()
+    page.get_by_text("Tunnel and connection details", exact=True).click()
     assert page.get_by_role("button", name="Open native VPN controls").is_disabled()
     link("Plan MAC change")
     page.get_by_label("Requested MAC").wait_for()
     page.goto("/agents/" + vm["id"] + "/health")
+    if os.environ.get("SIEM_OPS_PLAN") == "yes":
+        link("Plan MAC change")
+        field = page.get_by_label("Requested MAC")
+        field.wait_for()
+        target = page.locator('select[name="interface"] option:checked').inner_text()
+        if not target.startswith(vm["name"]) or not target.endswith(" · fixture"):
+            raise ValueError("Expected the synthetic VM interface")
+        submit = page.locator('form button[type="submit"]')
+        page.set_viewport_size(dict(width=360, height=830))
+        page.get_by_role("button", name="Switch to light theme").click()
+        field.fill("ff:ff:ff:ff:ff:ff")
+        submit.click()
+        see("Choose a nonzero unicast MAC.")
+        page.get_by_role("button", name="Randomize MAC").click()
+        mac = field.input_value()
+        page.get_by_label("Reason", exact=True).fill("Fixture approval")
+
+        def fill_time(name, offset):
+            value = page.evaluate(
+                "(offset) => {const d=new Date(Date.now()+offset);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,19)}",
+                offset,
+            )
+            page.locator('input[name="' + name + '"]').fill(value)
+
+        fill_time("start", 5000)
+        fill_time("end", 20000)
+        with page.expect_response(
+            lambda r: r.url.endswith("/windows/") and r.request.method == "POST"
+        ) as reply:
+            submit.click()
+        assert reply.value.ok and reply.value.json()["requested"] == mac
+        page.locator(".plan-readings").filter(has_text=mac).first.wait_for()
+        assert page.evaluate("document.documentElement.scrollWidth<=window.innerWidth")
+        page.reload()
+        page.locator(".plan-readings").filter(has_text=mac).first.wait_for()
+        assert page.locator("html").get_attribute("data-theme") == "light"
+        page.get_by_role("button", name="Switch to dark theme").click()
+        page.set_viewport_size(dict(width=1360, height=830))
+        print(
+            "PASS fixture-only MAC plan, invalid value, saved request, narrow layout and persisted theme",
+            flush=True,
+        )
+        page.goto("/agents/" + vm["id"] + "/health")
     link("Schedule MAC simulation")
     page.get_by_text("Simulator preview", exact=False).wait_for()
     assert page.get_by_label("Activity", exact=True).input_value() == "simulation"

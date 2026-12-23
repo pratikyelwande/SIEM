@@ -1,11 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  QueryClient,
-  QueryClientProvider,
-  useQuery,
-} from "@tanstack/react-query";
-import { ShieldCheck, FileUp, Radio, Map, Activity } from "lucide-react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { FileUp, Radio, Map, Activity } from "lucide-react";
 import { useAppSelector } from "@/store/hooks";
 import Services from "./Services";
 import PacketLab from "./PacketLab";
@@ -17,12 +13,6 @@ function AssessmentWorkspace() {
   const [tab, setTab] = useState<"xml" | "sim">("xml");
   const m =
     memberships.find((v) => v.workspace_id === selectedWs) ?? memberships[0];
-  // Warm cache isn't needed across switches; query stays scoped to current workspace
-  useQuery({
-    queryKey: ["assessment-ping", m?.workspace_id],
-    queryFn: () => Promise.resolve(m?.workspace_id ?? 0),
-    enabled: !!m,
-  });
   if (!m) {
     return (
       <section className="space-y-4">
@@ -40,16 +30,9 @@ function AssessmentWorkspace() {
     <div className="nv space-y-5">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="ui-pill ui-pill-mint">
-              <ShieldCheck size={13} /> Authorized Offline Workflow
-            </span>
-          </div>
           <h1>Assessment Lab</h1>
-          <p className="text-sm text-slate-400 max-w-2xl">
-            Import operator-produced Nmap XML for approved assets and replay
-            zero-traffic response scenarios. Browser-triggered scans against
-            arbitrary targets are disabled.
+          <p className="text-sm text-slate-400">
+            Compare approved reports or try a simulation. No traffic is sent.
           </p>
         </div>
         <select
@@ -72,7 +55,7 @@ function AssessmentWorkspace() {
           aria-pressed={tab === "xml"}
           onClick={() => setTab("xml")}
         >
-          <FileUp size={15} /> Offline Nmap XML Import
+          <FileUp size={15} /> Import Nmap XML
         </button>
         <button
           type="button"
@@ -80,15 +63,17 @@ function AssessmentWorkspace() {
           aria-pressed={tab === "sim"}
           onClick={() => setTab("sim")}
         >
-          <Radio size={15} /> Zero-Traffic Simulator
+          <Radio size={15} /> Packet simulator
         </button>
         <div className="flex flex-wrap gap-2 ml-auto text-xs">
-          <Link
-            className="ui-pill hover:border-teal-400/50"
-            to={"/network?workspace=" + ws + "&view=assets"}
-          >
-            Asset approvals
-          </Link>
+          {admin && (
+            <Link
+              className="ui-pill hover:border-teal-400/50"
+              to={"/network?workspace=" + ws + "&view=assets"}
+            >
+              Asset approvals
+            </Link>
+          )}
           <Link
             className="ui-pill hover:border-teal-400/50"
             to={"/network?workspace=" + ws + "&view=route"}

@@ -64,34 +64,29 @@ import {
 
 const groups = [
   {
-    label: "Monitor",
+    label: "Workspace",
     items: [
       ["/", "Overview", LayoutDashboard],
-      ["/findings", "Findings", ShieldAlert],
-      ["/alerts", "Alerts", Bell],
-      ["/incidents", "Incidents", FolderOpen],
-      ["/events", "Events", FileText],
-    ],
-  },
-  {
-    label: "Host & Network",
-    items: [
       ["/host", "Host & Network", Server],
-      ["/assessment", "Assessment Lab", Radar],
       ["/agents", "Agents", Monitor],
+      ["/assessment", "Assessment Lab", Radar],
       ["/network", "Network", Network],
     ],
   },
   {
-    label: "Intelligence",
+    label: "Investigate",
     items: [
+      ["/findings", "Findings", ShieldAlert],
+      ["/incidents", "Incidents", FolderOpen],
       ["/analyst", "AI Analyst", Sparkles],
-      ["/advisories", "Advisories", BookOpen],
     ],
   },
   {
-    label: "Detection",
+    label: "More tools",
     items: [
+      ["/alerts", "Alerts", Bell],
+      ["/events", "Events", FileText],
+      ["/advisories", "Advisories", BookOpen],
       ["/scoring", "Scoring", Activity],
       ["/models", "Models", BrainCircuit],
     ],
@@ -239,12 +234,27 @@ export default function AppLayout() {
           {!small && "SIEM"}
         </div>
         <div className="rail-links">
-          {groups.map((g) => (
-            <div key={g.label}>
-              <div className="nav-label">{!small && g.label}</div>
-              {g.items.map(item)}
-            </div>
-          ))}
+          {groups.map((g) =>
+            g.label === "More tools" && !small ? (
+              <details
+                className="rail-tools"
+                key={g.label}
+                open={g.items.some(
+                  ([url]) => pathname === url || pathname.startsWith(url + "/"),
+                )}
+              >
+                <summary className="nav-label cursor-pointer">
+                  More tools
+                </summary>
+                {g.items.map(item)}
+              </details>
+            ) : (
+              <div key={g.label}>
+                <div className="nav-label">{!small && g.label}</div>
+                {g.items.map(item)}
+              </div>
+            ),
+          )}
         </div>
         <div className="rail-footer">
           {item(settings)}

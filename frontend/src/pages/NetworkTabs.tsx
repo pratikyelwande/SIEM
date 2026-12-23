@@ -36,38 +36,84 @@ export default function NetworkTabs({
     ws = m.workspace_id,
     admin = m.role === "admin";
   const props = { ws, admin };
+  const pinned = params.get("interface_id") || "";
+  const focused = view === "planning" && !!pinned;
+  const choices = Object.entries(tabs).filter(([k]) => k !== "assets" || admin);
+  const main = ["identity", "services", "map", "planning"];
+  const target = (k: string) => "/network?workspace=" + ws + "&view=" + k;
+  const active = choices.find(([key]) => key === view);
+  function menu(items: typeof choices, title: string, style: string) {
+    return (
+      <select
+        aria-label={title}
+        className={style}
+        value={items.some(([key]) => key === view) ? view : ""}
+        onChange={(e) => set({ workspace: String(ws), view: e.target.value })}
+      >
+        <option disabled value="">
+          More views
+        </option>
+        {items.map(([key, label]) => (
+          <option key={key} value={key}>
+            {label}
+          </option>
+        ))}
+      </select>
+    );
+  }
   return (
     <div className="nv space-y-4">
-      <nav
-        aria-label="Network views"
-        className="flex flex-wrap items-center gap-2"
-      >
-        {Object.entries(tabs)
-          .filter(([k]) => k !== "assets" || admin)
-          .map(([k, v]) => (
+      {focused ? (
+        <div className="flex flex-wrap items-center gap-4 text-sm">
+          <Link
+            className="text-teal-300"
+            to={
+              target("identity") + "&interface_id=" + encodeURIComponent(pinned)
+            }
+          >
+            ← Interface history
+          </Link>
+          <Link className="text-teal-300" to={target("planning")}>
+            All interfaces
+          </Link>
+          <span className="text-zinc-400 ml-auto">{m.name}</span>
+        </div>
+      ) : (
+        <nav aria-label="Network views" className="network-views">
+          {main.map((k) => (
             <Link
               key={k}
               aria-current={view === k ? "page" : undefined}
-              to={"/network?workspace=" + ws + "&view=" + k}
+              to={target(k)}
             >
-              {v}
+              {tabs[k as keyof typeof tabs]}
             </Link>
           ))}
-        {view !== "identity" && (
-          <select
-            aria-label="Network workspace"
-            className="ml-auto"
-            value={ws}
-            onChange={(e) => set({ view, workspace: e.target.value })}
-          >
-            {memberships.map((x) => (
-              <option value={x.workspace_id} key={x.workspace_id}>
-                {x.name}
-              </option>
-            ))}
-          </select>
-        )}
-      </nav>
+          {menu(
+            choices.filter(([k]) => !main.includes(k)),
+            "More network views",
+            "network-extra",
+          )}
+          {menu(choices, "Network view", "network-picker")}
+          {view !== "identity" && memberships.length > 1 && (
+            <select
+              aria-label="Network workspace"
+              className="ml-auto"
+              value={ws}
+              onChange={(e) => set({ view, workspace: e.target.value })}
+            >
+              {memberships.map((x) => (
+                <option key={x.workspace_id} value={x.workspace_id}>
+                  {x.name}
+                </option>
+              ))}
+            </select>
+          )}
+          {active && !main.includes(view) && (
+            <span className="sr-only">{active[1]}</span>
+          )}
+        </nav>
+      )}
       {view === "identity" ? (
         children
       ) : view === "route" || view === "capture" ? (
@@ -79,36 +125,12 @@ export default function NetworkTabs({
       ) : view === "map" ? (
         <Topology key={ws} ws={ws} />
       ) : view === "planning" ? (
-        <Planning key={ws} {...props} />
+        <Planning
+          key={[ws, pinned, params.get("activity")].join("/")}
+          {...props}
+        />
       ) : view === "services" || (view === "assets" && admin) ? (
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_20rem] items-start">
-          <Services key={ws + view} {...props} approving={view === "assets"} />
-          {view === "services" && (
-            <aside className="space-y-4" aria-label="Assessment companions">
-              <div className="panel">
-                <h3>Route Hops &amp; Packet Flow</h3>
-                <small>
-                  Read-only observations and synthetic timelines beside this
-                  assessment. No scans or captures run from the browser.
-                </small>
-                <div className="flex flex-col gap-2">
-                  <Link to={"/network?workspace=" + ws + "&view=route"}>
-                    Route hops
-                  </Link>
-                  <Link to={"/network?workspace=" + ws + "&view=capture"}>
-                    Packet flow history
-                  </Link>
-                  <Link to={"/network?workspace=" + ws + "&view=map"}>
-                    Network map
-                  </Link>
-                  <Link to={"/network?workspace=" + ws + "&view=simulator"}>
-                    Packet simulator
-                  </Link>
-                </div>
-              </div>
-            </aside>
-          )}
-        </div>
+        <Services key={ws + view} {...props} approving={view === "assets"} />
       ) : (
         <p>View unavailable.</p>
       )}

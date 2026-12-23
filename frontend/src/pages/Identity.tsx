@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import "./host.css";
 import { Link } from "react-router-dom";
 import {
   networkApi,
@@ -7,7 +8,13 @@ import {
   type Snapshot,
   type Interface,
 } from "@/lib/api";
-import { Network } from "lucide-react";
+import {
+  Network,
+  CalendarClock,
+  FlaskConical,
+  RefreshCw,
+  PencilLine,
+} from "lucide-react";
 
 const date = (s: string) => new Date(s).toLocaleString();
 const link = "text-teal-300 hover:underline";
@@ -74,6 +81,7 @@ export default function Identity({
 }) {
   const [page, setPage] = useState(1),
     [selected, select] = useState(""),
+    [revision, reload] = useState(0),
     [error, fail] = useState("");
   const [data, set] = useState<{ count: number; results: Interface[] }>();
   useEffect(() => {
@@ -105,9 +113,12 @@ export default function Identity({
       controller.abort();
       clearInterval(timer);
     };
-  }, [agent, page, workspace]);
+  }, [agent, page, workspace, revision]);
   const item =
     data?.results.find((x) => x.id === selected) ??
+    data?.results.find(
+      (x) => x.source === "linux.network" && x.current.state === "up",
+    ) ??
     data?.results.find((x) => x.source === "linux.network") ??
     data?.results[0];
   const r = item?.current;
@@ -136,9 +147,29 @@ export default function Identity({
           "Public egress IPv6": <Egress row={r} family="ipv6" />,
         }
       : {};
+  const primary = ["Current MAC", "Assigned IPv4", "Default gateways"];
+  const renderFields = (main: boolean) => (
+    <dl className={main ? "host-values" : "host-values host-extra"}>
+      {Object.entries(fields)
+        .filter(([key]) => primary.includes(key) === main)
+        .map(([k, v]) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd className="host-private">{v ?? "Unknown"}</dd>
+          </div>
+        ))}
+    </dl>
+  );
+  const plan = (item: Interface, activity: string) =>
+    "/network?view=planning&workspace=" +
+    item.workspace_id +
+    "&interface_id=" +
+    item.id +
+    "&activity=" +
+    activity;
   return (
     <section
-      className="ui-card p-5 space-y-4 text-sm min-w-0"
+      className="ui-card host-identity text-sm min-w-0"
       aria-label="Network Identity"
     >
       <div className="flex flex-wrap gap-3 items-center">
@@ -174,14 +205,35 @@ export default function Identity({
                 </button>
               </>
             )}
-            <Link className={link} to={"/network?interface_id=" + item.id}>
+            <button
+              type="button"
+              className="inline-flex items-center gap-1 text-zinc-400"
+              title="Reload stored readings"
+              onClick={() => reload((v) => v + 1)}
+            >
+              <RefreshCw size={14} aria-hidden /> Refresh
+            </button>
+            <Link
+              className={link}
+              to={
+                "/network?workspace=" +
+                item.workspace_id +
+                "&interface_id=" +
+                item.id
+              }
+            >
               Identity history
             </Link>
           </>
         )}
       </div>
       {error ? (
-        <p role="alert">{error}</p>
+        <p role="alert">
+          {error}{" "}
+          <button className={link} onClick={() => reload((v) => v + 1)}>
+            Retry
+          </button>
+        </p>
       ) : !data ? (
         <p>Loading identity…</p>
       ) : !r ? (
@@ -191,7 +243,9 @@ export default function Identity({
           <p className="text-zinc-400 break-words">
             {item.source === "fixture" ? "Fixture · " : ""}Link {r.state} ·{" "}
             Observed {date(r.observed)}{" "}
-            {Date.now() - Date.parse(r.observed) > 300000 && " · Stale reading"}{" "}
+            {Date.now() - Date.parse(r.observed) > 300000 && (
+              <span className="ui-pill ui-pill-amber">Stale reading</span>
+            )}{" "}
             {!item.can_manage && " · Addresses masked"}
           </p>
           {workspace ? (
@@ -206,122 +260,142 @@ export default function Identity({
               </Link>
             </p>
           ) : (
-            <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              {Object.entries(fields).map(([k, v]) => (
-                <div
-                  key={k}
-                  className={
-                    "min-w-0 rounded-xl border border-slate-700/40 bg-slate-950/45 p-3" +
-                    (k === "Assigned IPv6" ||
-                    k === "Baseline addresses" ||
-                    k === "Default gateways"
-                      ? " sm:col-span-2"
-                      : "")
-                  }
-                >
-                  <dt className="text-slate-400 text-xs mb-1">{k}</dt>
-                  <dd className="break-all text-slate-100">{v ?? "Unknown"}</dd>
-                </div>
-              ))}
-            </dl>
+            renderFields(true)
           )}
           {!workspace && (
-            <div className="space-y-4 border-t border-zinc-800 pt-4">
+            <>
               {item.can_manage && (
-                <div className="flex gap-2 flex-wrap">
-                  {[
-                    ["mac", "Plan MAC change"],
-                    ["ip", "Plan LAN IP change"],
-                    ["simulation", "Schedule MAC simulation"],
-                  ].map(([action, label]) => (
-                    <Link
-                      className="ui-btn-accent"
-                      key={action}
-                      to={
-                        "/network?view=planning&workspace=" +
-                        item.workspace_id +
-                        "&interface_id=" +
-                        item.id +
-                        "&activity=" +
-                        action
-                      }
-                    >
-                      {label}
-                    </Link>
-                  ))}
-                  <Link
-                    className="ui-btn-accent"
-                    to={"/agents/" + item.agent_id + "/lab"}
-                  >
-                    Open simulator
-                  </Link>
+                <div className="host-actions">
+                  <div>
+                    <h3>
+                      <PencilLine size={15} aria-hidden /> Maintenance
+                    </h3>
+                    <p>
+                      Record a change you’ll make locally. Check the next agent
+                      reading for a match.
+                    </p>
+                    <div>
+                      <Link className="ui-btn-accent" to={plan(item, "mac")}>
+                        Plan MAC change
+                      </Link>
+                      <Link className={link} to={plan(item, "ip")}>
+                        Plan LAN IP change
+                      </Link>
+                    </div>
+                  </div>
+                  <div>
+                    <h3>
+                      <FlaskConical size={16} aria-hidden /> Simulation
+                    </h3>
+                    <p>
+                      Test a MAC and LAN IP change on a temporary profile with
+                      verified rollback.
+                    </p>
+                    <div>
+                      <Link
+                        className="ui-btn-accent"
+                        to={"/agents/" + item.agent_id + "/lab"}
+                      >
+                        Open simulator
+                      </Link>
+                      <Link
+                        className={link + " inline-flex items-center gap-1"}
+                        to={plan(item, "simulation")}
+                      >
+                        <CalendarClock size={14} aria-hidden />
+                        Schedule MAC simulation
+                      </Link>
+                    </div>
+                  </div>
                 </div>
               )}
+              <details className="host-more" key={item.id}>
+                <summary>MAC history, IPv6 and public addresses</summary>
+                {renderFields(false)}
+                {item.can_manage && item.source === "linux.network" && (
+                  <div className="pt-4 space-y-2 text-sm">
+                    <h3>Get a new reading</h3>
+                    <p className="text-zinc-400">
+                      Refresh loads stored observations. For a new one, set
+                      STATE to the enrolled directory and IFACE to {item.name}{" "}
+                      in the agent terminal. Run this read-only check, then
+                      refresh.
+                    </p>
+                    <code className="block break-all">
+                      {
+                        'python -m python_agent.network --state "${STATE:?Set agent directory}" --interface "${IFACE:?Set interface}"'
+                      }
+                    </code>
+                  </div>
+                )}
+              </details>
               <section
                 aria-label="VPN connection"
-                className="rounded-lg border border-zinc-800 p-3 space-y-2"
+                className="host-more space-y-2"
               >
                 <h3 className="font-medium text-teal-300">VPN connection</h3>
                 <p>
                   OpenVPN · {r.vpn?.state ?? "No approved profile reading"} ·{" "}
                   {date(r.observed)}
                 </p>
-                <p className="break-all">
-                  Tunnel addresses · {r.vpn?.addresses.join(", ") || "Unknown"}
-                </p>
-                {item.vpn_transition && (
-                  <div className="border-t border-zinc-800 pt-2 space-y-1 text-xs">
-                    <p>
-                      Transition · {item.vpn_transition.before_state} (
-                      {date(item.vpn_transition.before_observed)}) →{" "}
-                      {item.vpn_transition.after_state} (
-                      {date(item.vpn_transition.after_observed)})
-                    </p>
-                    {(["ipv4", "ipv6"] as const).map((fam) => {
-                      const before = item.vpn_transition!.before_public[fam];
-                      const after = item.vpn_transition!.after_public[fam];
-                      const fmt = (entry: typeof before) => {
-                        const s = egressState(entry);
-                        const val = s === "Current" ? entry.address : s;
+                <details>
+                  <summary className="cursor-pointer text-zinc-400">
+                    Tunnel and connection details
+                  </summary>
+                  <p className="break-all host-private mt-2">
+                    Tunnel addresses ·{" "}
+                    {r.vpn?.addresses.join(", ") || "Unknown"}
+                  </p>
+                  {item.vpn_transition && (
+                    <div className="border-t border-zinc-800 pt-2 space-y-1 text-xs">
+                      <p>
+                        Transition · {item.vpn_transition.before_state} (
+                        {date(item.vpn_transition.before_observed)}) →{" "}
+                        {item.vpn_transition.after_state} (
+                        {date(item.vpn_transition.after_observed)})
+                      </p>
+                      {(["ipv4", "ipv6"] as const).map((fam) => {
+                        const before = item.vpn_transition!.before_public[fam];
+                        const after = item.vpn_transition!.after_public[fam];
+                        const fmt = (entry: typeof before) => {
+                          const s = egressState(entry);
+                          const val = s === "Current" ? entry.address : s;
+                          return (
+                            val +
+                            (entry.checked ? " · " + date(entry.checked) : "")
+                          );
+                        };
                         return (
-                          val +
-                          (entry.checked ? " · " + date(entry.checked) : "")
+                          <p key={fam} className="break-all text-zinc-300">
+                            Observed public egress {fam.toUpperCase()} · Before:{" "}
+                            {fmt(before)} → After: {fmt(after)}
+                          </p>
                         );
-                      };
-                      return (
-                        <p key={fam} className="break-all text-zinc-300">
-                          Observed public egress {fam.toUpperCase()} · Before:{" "}
-                          {fmt(before)} → After: {fmt(after)}
-                        </p>
-                      );
-                    })}
-                  </div>
-                )}
-                <p className="text-zinc-400">
-                  LAN addresses and public egress are separate observations. A
-                  split tunnel may leave public egress unchanged, and a VPN does
-                  not change the Wi-Fi IP. Compare dated readings in Identity
-                  history.
-                </p>
-                {item.can_manage && (
-                  <>
-                    <button
-                      type="button"
-                      className="border border-zinc-800 text-zinc-500 rounded-md px-3 py-1"
-                      disabled
-                    >
-                      Open native VPN controls
-                    </button>
-                    <p className="text-zinc-400">
-                      This browser has no approved desktop integration. Use the
-                      monitored computer’s NetworkManager menu to connect or
-                      disconnect. Status needs a locally approved OpenVPN
-                      profile reading.
-                    </p>
-                  </>
-                )}
+                      })}
+                    </div>
+                  )}
+                  <p className="text-zinc-400">
+                    A split tunnel can leave public egress unchanged. LAN and
+                    tunnel addresses are shown separately.
+                  </p>
+                  {item.can_manage && (
+                    <>
+                      <button
+                        type="button"
+                        className="border border-zinc-800 text-zinc-500 rounded-md px-3 py-1"
+                        disabled
+                      >
+                        Open native VPN controls
+                      </button>
+                      <p className="text-zinc-400">
+                        Use NetworkManager on the enrolled machine. This browser
+                        has no approved desktop integration.
+                      </p>
+                    </>
+                  )}
+                </details>
               </section>
-            </div>
+            </>
           )}
         </>
       )}

@@ -44,14 +44,16 @@ def verify(page, name, host):
             str(UUID(ref)),
         ).splitlines()
     methods = {"manual": "Static", "disabled": "Disabled"}
-    page.get_by_text("Permanent MAC · OS", exact=True).wait_for()
+    page.get_by_text("Current MAC", exact=True).wait_for()
     selector = page.get_by_label("Identity interface")
     opts = selector.locator("option").evaluate_all(
         "opts=>opts.map(o=>[o.textContent,o.value])"
     )
     chosen = next(v for text, v in opts if " · " + name + " · Linux" in text)
     selector.select_option(chosen)
-    values = page.locator("dl").first.evaluate(
+    page.get_by_text("MAC history, IPv6 and public addresses", exact=True).click()
+    page.get_by_text("Permanent MAC · OS", exact=True).wait_for()
+    values = page.locator(".host-identity").evaluate(
         "el=>Object.fromEntries([...el.querySelectorAll('dt')].map(t=>[t.textContent,t.nextElementSibling.textContent]))"
     )
     assert values["Interface"] == name
