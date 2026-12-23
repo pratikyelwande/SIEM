@@ -180,7 +180,17 @@ def incident(request, pk):
 class Review(serializers.Serializer):
     request_id = serializers.UUIDField()
     action = serializers.ChoiceField(
-        choices=["claim", "release", "resolve", "reopen", "feedback"]
+        choices=[
+            "claim",
+            "release",
+            "resolve",
+            "reopen",
+            "feedback",
+            "note",
+            "raise",
+            "lower",
+            "dismiss",
+        ]
     )
     decision = serializers.ChoiceField(
         choices=Activity.Decision.choices, required=False
@@ -193,6 +203,11 @@ class Review(serializers.Serializer):
         if attrs["action"] == "feedback":
             if not attrs.get("decision"):
                 raise serializers.ValidationError("Decision required.")
+        elif attrs["action"] in ("note", "dismiss", "lower", "raise"):
+            if "decision" in attrs or not attrs.get("note"):
+                raise serializers.ValidationError(
+                    "Provide a case note for this action."
+                )
         elif "decision" in attrs or "note" in attrs:
             raise serializers.ValidationError(
                 "Only feedback accepts a decision or note."
@@ -262,7 +277,11 @@ def review(request, pk):
     elif action == "reopen" and row.status == "resolved":
         row.status = "open"
         row.owner = None
-    elif action != "feedback":
+    elif action == "dismiss" and row.status != "resolved":
+        row.status = "resolved"
+    elif action in ("raise", "lower"):
+        row.severity = "high" if action == "raise" else "medium"
+    elif action not in ("feedback", "note"):
         audit(action + ".conflict")
         return Response(
             {"detail": "Incident status changed. Refresh and try again."}, status=409

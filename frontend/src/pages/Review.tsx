@@ -218,7 +218,20 @@ function Actions({
   const retry = useRef({ body: "", id: "" });
   type Action =
     | Omit<Extract<ReviewAction, { action: "feedback" }>, "request_id">
-    | Omit<Exclude<ReviewAction, { action: "feedback" }>, "request_id">;
+    | Omit<
+        Extract<
+          ReviewAction,
+          { action: "claim" | "release" | "resolve" | "reopen" }
+        >,
+        "request_id"
+      >
+    | Omit<
+        Extract<
+          ReviewAction,
+          { action: "raise" | "lower" | "dismiss" | "note" }
+        >,
+        "request_id"
+      >;
   async function act(data: Action) {
     if (busy) return;
     setError("");
@@ -238,17 +251,19 @@ function Actions({
   }
   return (
     <div className="space-y-4 border-y border-zinc-800 py-5">
-      {item.source !== "fixture" && (
-        <Triage
-          key={item.id}
-          item={item}
-          admin={
-            !!user?.memberships.some(
-              (m) => m.workspace_id === item.workspace_id && m.role === "admin",
-            )
-          }
-        />
-      )}
+      {item.source !== "fixture" &&
+        ["auth_failures", "identity_change"].includes(item.detector) && (
+          <Triage
+            key={item.id}
+            item={item}
+            admin={
+              !!user?.memberships.some(
+                (m) =>
+                  m.workspace_id === item.workspace_id && m.role === "admin",
+              )
+            }
+          />
+        )}
       {managed && (
         <div className="flex gap-3">
           {item.status === "open" ? (
@@ -320,6 +335,41 @@ function Actions({
           Save feedback
         </Button>
       </form>
+      {managed && (
+        <form
+          className="flex flex-wrap gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const f = new FormData(e.currentTarget);
+            const action = f.get("change");
+            if (
+              action === "note" ||
+              action === "raise" ||
+              action === "lower" ||
+              action === "dismiss"
+            )
+              void act({ action, note: String(f.get("message") || "") });
+          }}
+        >
+          <select name="change" aria-label="Case action" className={field}>
+            <option value="note">Add case note</option>
+            <option value="raise">Set high severity</option>
+            <option value="lower">Set medium severity</option>
+            {item.status !== "resolved" && (
+              <option value="dismiss">Dismiss incident</option>
+            )}
+          </select>
+          <input
+            className={field + " min-w-0 flex-1"}
+            name="message"
+            aria-label="Case note"
+            required
+            maxLength={500}
+            placeholder="Reason or supporting evidence"
+          />
+          <Button disabled={busy}>Record action</Button>
+        </form>
+      )}
       {error && (
         <p role="alert" className="text-rose-300">
           {error}

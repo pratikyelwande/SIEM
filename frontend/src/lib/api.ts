@@ -279,6 +279,7 @@ const alertDetail = alert
 export type IncidentDetail = z.infer<typeof incidentDetail>;
 export type ScoreJob = z.infer<typeof job>;
 export type ReviewAction = { request_id: string } & (
+  | { action: "raise" | "lower" | "dismiss" | "note"; note: string }
   | { action: "claim" | "resolve" | "release" | "reopen" }
   | {
       action: "feedback";
@@ -600,7 +601,7 @@ export const networkApi = {
   },
 };
 
-const feedName = z.enum(["cve", "osv", "kev"]);
+const feedName = z.enum(["cve", "osv", "kev", "nvd"]);
 const rating = z.enum(["critical", "high", "medium", "low", "none", "unknown"]);
 const assessment = z.enum([
   "affected",
@@ -622,7 +623,12 @@ const reference = z
     return (
       url.protocol === "https:" &&
       url.host ===
-        { cve: "www.cve.org", osv: "osv.dev", kev: "www.cisa.gov" }[r.source] &&
+        {
+          nvd: "nvd.nist.gov",
+          cve: "www.cve.org",
+          osv: "osv.dev",
+          kev: "www.cisa.gov",
+        }[r.source] &&
       !url.username &&
       !url.password
     );
@@ -634,7 +640,7 @@ const bulletin = z.object({
   severity: rating,
   withdrawn: z.boolean(),
   kev: z.boolean(),
-  sources: z.array(reference).min(1).max(3),
+  sources: z.array(reference).min(1).max(4),
   statuses: z.object({
     affected: counter,
     fixed: counter,

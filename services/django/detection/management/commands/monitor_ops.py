@@ -1,8 +1,10 @@
 from time import sleep
 
+from advisories.enrichment import refresh
 from django.core.management.base import BaseCommand
 from django.db import close_old_connections
 
+from detection.models import RuleEvidence
 from detection.operations import application, health, service
 from detection.worker import deliver
 
@@ -22,6 +24,12 @@ class Command(BaseCommand):
                 if not work:
                     break
                 total += work
+            for key in (
+                RuleEvidence.objects.filter(enrichment="pending")
+                .order_by("pk")
+                .values_list("pk", flat=True)[:100]
+            ):
+                refresh(key)
             if total or not watch:
                 self.stdout.write(f"Processed {total} rule tasks")
             if not watch:

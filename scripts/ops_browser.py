@@ -75,6 +75,31 @@ def test(page):
     print(
         "PASS packet simulation, route gaps, keyboard map, scoped finding and cited review"
     )
+    if os.getenv("SIEM_OPS_INCIDENTS") == "yes":
+        rows = page.request.get("/api/v1/incidents/").json()["results"]
+        for kind in ("service_open", "memory_sustained", "cpu_spike"):
+            incident = next(
+                x for x in rows if x["agent_id"] == vm["id"] and x["detector"] == kind
+            )
+            page.goto("/incidents/" + incident["id"])
+            link("Ask AI Analyst")
+            see("Evidence only")
+            see("Verify next")
+            see("Insufficient evidence for a CVE match.")
+            if kind == "service_open":
+                see("R2 · Compare reports")
+            for width in (360, 1360):
+                page.set_viewport_size(dict(width=width, height=844))
+                assert page.evaluate(
+                    "document.documentElement.scrollWidth<=window.innerWidth"
+                )
+            link("E1 · Event evidence")
+            link("Review incident")
+        page.goto("/agents/" + vm["id"] + "/health")
+        see("Configure monitoring")
+        print(
+            "PASS resource and service incidents, cited evidence, version abstention and monitoring"
+        )
     page.get_by_role("button", name="Sign out").click()
     page.get_by_role("button", name="Sign in", exact=True).wait_for()
 

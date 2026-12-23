@@ -53,6 +53,7 @@ def citation(item):
         "kev": "https://www.cisa.gov/known-exploited-vulnerabilities-catalog?search_api_fulltext=",
         "cve": "https://www.cve.org/CVERecord?id=",
         "osv": "https://osv.dev/vulnerability/",
+        "nvd": "https://nvd.nist.gov/vuln/detail/",
     }[item.source]
     return dict(
         source=item.source,

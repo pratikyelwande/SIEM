@@ -3,7 +3,7 @@ from advisories import views as advisory
 from agents import health, monitor
 from agents import views as agents
 from django.urls import include, path
-from incidents import overview
+from incidents import brief, overview
 from incidents import views as review
 from knowledge.views import investigations
 from telemetry import views as telemetry
@@ -25,6 +25,7 @@ routes = [
     path("alerts/<uuid:pk>/", review.alert),
     path("incidents/", review.incidents),
     path("incidents/<uuid:pk>/", review.incident),
+    path("incidents/<uuid:pk>/evidence/", brief.brief),
     path("incidents/<uuid:pk>/actions/", review.review),
     path("agents/<uuid:pk>/heartbeat/", telemetry.heartbeat),
     path("events/batch/", telemetry.batch),

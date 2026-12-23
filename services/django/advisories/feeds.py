@@ -134,7 +134,17 @@ def base_score(cna):
 
 
 def apply_record(source, data):
-    if source == "cve":
+    if source == "nvd":
+        record = data["cve"]
+        ref = cve_id(record["id"])
+        modified = timestamp(record["lastModified"])
+        ids = {ref}
+        require(record.get("vulnStatus") != "Rejected")
+        summary = clean(
+            next((v["value"] for v in record["descriptions"] if v["lang"] == "en"), ""),
+            16384,
+        )
+    elif source == "cve":
         meta = data["cveMetadata"]
         ref = cve_id(meta["cveId"])
         modified = timestamp(meta["dateUpdated"])
@@ -203,6 +213,9 @@ def publish(source, data):
         if source == "kev":
             feed.published = replace_kev(feed, data)
         else:
+            if source == "nvd":
+                data = data["vulnerabilities"]
+                require(isinstance(data, list))
             rows = data if isinstance(data, list) else [data]
             require(0 < len(rows) <= 500)
             latest = max(apply_record(source, row) for row in rows)
