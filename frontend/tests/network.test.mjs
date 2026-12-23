@@ -77,3 +77,24 @@ test("host binding never guesses an enrollment", async (t) => {
   );
   await assert.rejects(api.host());
 });
+
+test("randomMac and randomPrivateIp generate valid unicast LAN planning values", async () => {
+  const { randomMac, randomPrivateIp } = await import(
+    "../src/lib/randomizer.ts"
+  );
+  for (let i = 0; i < 20; i++) {
+    const mac = randomMac();
+    assert.match(mac, /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/);
+    const firstByte = parseInt(mac.slice(0, 2), 16);
+    assert.equal(firstByte & 0x01, 0, "must be unicast");
+    assert.equal(firstByte & 0x02, 0x02, "must be locally administered");
+    assert.notEqual(mac, "00:00:00:00:00:00");
+    const ip = randomPrivateIp();
+    assert.match(
+      ip,
+      /^(10\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}|192\.168\.\d{1,3})\.([2-9]|[1-9]\d|1\d\d|2[0-4]\d|25[0-4])\/24$/,
+    );
+  }
+  const zeroMac = randomMac((b) => b.fill(0));
+  assert.equal(zeroMac, "02:00:00:00:00:01");
+});

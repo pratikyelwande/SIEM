@@ -138,7 +138,7 @@ export default function Identity({
       : {};
   return (
     <section
-      className="surface p-4 space-y-3 text-sm min-w-0 border border-zinc-800 rounded-xl"
+      className="ui-card p-5 space-y-4 text-sm min-w-0"
       aria-label="Network Identity"
     >
       <div className="flex flex-wrap gap-3 items-center">
@@ -208,9 +208,19 @@ export default function Identity({
           ) : (
             <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               {Object.entries(fields).map(([k, v]) => (
-                <div key={k} className="min-w-0">
-                  <dt className="text-zinc-400 text-xs mb-1">{k}</dt>
-                  <dd className="break-all">{v ?? "Unknown"}</dd>
+                <div
+                  key={k}
+                  className={
+                    "min-w-0 rounded-xl border border-slate-700/40 bg-slate-950/45 p-3" +
+                    (k === "Assigned IPv6" ||
+                    k === "Baseline addresses" ||
+                    k === "Default gateways"
+                      ? " sm:col-span-2"
+                      : "")
+                  }
+                >
+                  <dt className="text-slate-400 text-xs mb-1">{k}</dt>
+                  <dd className="break-all text-slate-100">{v ?? "Unknown"}</dd>
                 </div>
               ))}
             </dl>
@@ -225,7 +235,7 @@ export default function Identity({
                     ["simulation", "Schedule MAC simulation"],
                   ].map(([action, label]) => (
                     <Link
-                      className="rounded-md border border-zinc-700 px-3 py-2 hover:bg-zinc-800"
+                      className="ui-btn-accent"
                       key={action}
                       to={
                         "/network?view=planning&workspace=" +
@@ -240,7 +250,7 @@ export default function Identity({
                     </Link>
                   ))}
                   <Link
-                    className="rounded-md border border-zinc-700 px-3 py-2 hover:bg-zinc-800"
+                    className="ui-btn-accent"
                     to={"/agents/" + item.agent_id + "/lab"}
                   >
                     Open simulator

@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
+import { Shuffle } from "lucide-react";
 import { networkApi, maintenance, request, message } from "@/lib/api";
+import { randomMac, randomPrivateIp } from "@/lib/randomizer";
 import { get, root, page, scheduled } from "@/lib/visibility";
 import { date } from "@/lib/visibility";
 import { Pages, Result, type Scope } from "./NetworkParts";
@@ -16,6 +18,7 @@ export default function Planning({ ws, admin }: Scope) {
   const [kind, choose] = useState(
       ["simulation", "ip", "mac"].includes(action) ? action : "inventory",
     ),
+    [requested, setRequested] = useState(""),
     [notice, say] = useState(""),
     [busy, wait] = useState(false);
   const interfaces = useQuery({
@@ -53,8 +56,10 @@ export default function Planning({ ws, admin }: Scope) {
       go(1);
       windowsPage(1);
       await Promise.all([jobs.refetch(), windows.refetch()]);
+      return true;
     } catch (e) {
       say(message(e));
+      return false;
     } finally {
       wait(false);
     }
@@ -82,14 +87,16 @@ export default function Planning({ ws, admin }: Scope) {
                     interface: f.get("interface"),
                     start: instant("start"),
                   };
-                  if (planned)
+                  if (planned) {
                     void save("windows/", {
                       ...shared,
                       end: instant("end"),
                       reason: f.get("reason"),
-                      requested: f.get("requested"),
+                      requested,
+                    }).then((ok) => {
+                      if (ok) setRequested("");
                     });
-                  else
+                  } else
                     void save("schedules/", {
                       ...shared,
                       id: crypto.randomUUID(),
@@ -123,7 +130,10 @@ export default function Planning({ ws, admin }: Scope) {
                     <select
                       aria-label="Activity"
                       value={kind}
-                      onChange={(e) => choose(e.target.value)}
+                      onChange={(e) => {
+                        choose(e.target.value);
+                        setRequested("");
+                      }}
                     >
                       <option value="inventory">Read-only inventory</option>
                       <option value="simulation">In-memory simulation</option>
@@ -154,16 +164,45 @@ export default function Planning({ ws, admin }: Scope) {
                           name="end"
                         />
                       </label>
-                      <label>
-                        Requested{" "}
-                        {kind === "mac" ? "MAC" : "LAN address and prefix"}
-                        <input
-                          key={kind}
-                          required
-                          name="requested"
-                          maxLength={64}
-                        />
-                      </label>
+                      <div className="flex flex-wrap items-end gap-2">
+                        <label>
+                          Requested{" "}
+                          {kind === "mac" ? "MAC" : "LAN address and prefix"}
+                          <input
+                            key={kind}
+                            required
+                            name="requested"
+                            maxLength={64}
+                            value={requested}
+                            onChange={(e) => setRequested(e.target.value)}
+                            placeholder={
+                              kind === "mac"
+                                ? "02:xx:xx:xx:xx:xx"
+                                : "10.x.x.x/24"
+                            }
+                            className="block mt-1 font-mono"
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          className="act"
+                          onClick={() =>
+                            setRequested(
+                              kind === "mac" ? randomMac() : randomPrivateIp(),
+                            )
+                          }
+                        >
+                          <Shuffle size={14} aria-hidden />
+                          {kind === "mac"
+                            ? "Randomize MAC"
+                            : "Randomize private IP"}
+                        </button>
+                      </div>
+                      <small className="w-full">
+                        {kind === "mac"
+                          ? "Generates a valid unicast locally-administered MAC (02:xx:…) for recording this planned window. Apply real changes locally as the OS admin."
+                          : "Generates a valid RFC 1918 private /24 LAN address for recording this planned window. Apply real changes locally via OS/router admin."}
+                      </small>
                       <input
                         required
                         name="reason"

@@ -26,6 +26,8 @@ import {
   PanelLeft,
   Search,
   Settings,
+  ShieldAlert,
+  Radar,
   Sparkles,
 } from "lucide-react";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
@@ -54,22 +56,28 @@ import {
 
 const groups = [
   {
-    label: "Operations",
+    label: "Monitor",
     items: [
       ["/", "Overview", LayoutDashboard],
-      ["/events", "Events", FileText],
-      ["/findings", "Findings", Bell],
+      ["/findings", "Findings", ShieldAlert],
       ["/alerts", "Alerts", Bell],
       ["/incidents", "Incidents", FolderOpen],
-      ["/analyst", "AI Analyst", Sparkles],
+      ["/events", "Events", FileText],
     ],
   },
   {
-    label: "Infrastructure",
+    label: "Host & Network",
     items: [
       ["/host", "Host & Network", Server],
+      ["/assessment", "Assessment Lab", Radar],
       ["/agents", "Agents", Monitor],
       ["/network", "Network", Network],
+    ],
+  },
+  {
+    label: "Intelligence",
+    items: [
+      ["/analyst", "AI Analyst", Sparkles],
       ["/advisories", "Advisories", BookOpen],
     ],
   },
