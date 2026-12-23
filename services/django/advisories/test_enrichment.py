@@ -14,7 +14,7 @@ from network.reports import detect
 
 from .enrichment import projection, refresh
 from .feeds import publish
-from .models import Feed, PackageStatus, VendorReview
+from .models import Citation, Feed, PackageStatus, VendorReview
 
 
 class Enrichment(TestCase):
@@ -59,7 +59,7 @@ class Enrichment(TestCase):
                     dict(
                         cve=dict(
                             id=self.cve,
-                            lastModified=self.now.isoformat(),
+                            lastModified=self.now.replace(tzinfo=None).isoformat(),
                             descriptions=[
                                 dict(lang="en", value="Untrusted fixture text")
                             ],
@@ -90,6 +90,12 @@ class Enrichment(TestCase):
         self.status.status = "not_affected"
         self.status.save()
         self.assertEqual(self.check_projection()[1][0]["status"], "not_applicable")
+        self.status.status = "fixed"
+        self.status.save()
+        self.assertEqual(self.check_projection()[1][0]["status"], "fixed")
+        Citation.objects.update(checked=self.now - timedelta(days=4))
+        self.assertEqual(self.check_projection()[0], "stale_or_offline")
+        Citation.objects.update(checked=self.now)
         self.status.installed = "1.1"
         self.status.save()
         self.assertEqual(self.check_projection()[0], "vendor_review_required")

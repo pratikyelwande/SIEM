@@ -57,6 +57,15 @@ def brief(request, pk):
         for r in records
     ):
         return Response({"detail": "Evidence unavailable."}, status=503)
+    samples = entry.facts.get("samples", [])
+    if samples and (
+        len(samples) > 91
+        or incident.stream.agent.samples.filter(
+            sample_id__in=samples, protected=True
+        ).count()
+        != len(samples)
+    ):
+        return Response({"detail": "Incomplete measurement evidence."}, status=503)
     reports = None
     if entry.finding_id:
         asset = entry.finding.after.asset
@@ -87,7 +96,7 @@ def brief(request, pk):
             next_step=check,
             runbook="ops-v1/" + kind,
             events=job.event_ids,
-            samples=entry.facts.get("samples", []),
+            samples=samples,
             enrichment=state,
             advisories=advisories,
             reports=reports,

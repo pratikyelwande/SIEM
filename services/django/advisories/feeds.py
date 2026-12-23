@@ -22,9 +22,11 @@ def require(ok):
         raise ValueError("Invalid advisory metadata")
 
 
-def timestamp(value):
+def timestamp(value, *, utc_default=False):
     require(isinstance(value, str) and "T" in value)
     result = datetime.fromisoformat(value)
+    if utc_default and result.tzinfo is None:
+        result = result.replace(tzinfo=UTC)
     require(
         result.tzinfo is not None and result <= timezone.now() + timedelta(minutes=5)
     )
@@ -137,7 +139,7 @@ def apply_record(source, data):
     if source == "nvd":
         record = data["cve"]
         ref = cve_id(record["id"])
-        modified = timestamp(record["lastModified"])
+        modified = timestamp(record["lastModified"], utc_default=True)
         ids = {ref}
         require(record.get("vulnStatus") != "Rejected")
         summary = clean(
@@ -186,6 +188,7 @@ def apply_record(source, data):
     if prior.exists():
         previous = prior.first()
         if previous.digest == fingerprint:
+            prior.update(checked=timezone.now())
             return modified
         require(modified > previous.updated)
         prior.delete()
@@ -199,6 +202,7 @@ def apply_record(source, data):
             source=source,
             reference=ref,
             updated=modified,
+            checked=timezone.now(),
             summary=summary,
             digest=fingerprint,
         )
@@ -209,7 +213,7 @@ def apply_record(source, data):
 def publish(source, data):
     feed, _ = Feed.objects.select_for_update().get_or_create(source=source)
     fingerprint = digest(data)
-    if feed.digest != fingerprint:
+    if feed.digest != fingerprint or source != "kev":
         if source == "kev":
             feed.published = replace_kev(feed, data)
         else:

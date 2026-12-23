@@ -88,42 +88,43 @@ def projection(entry):
     feeds = {f.source: f for f in Feed.objects.all()}
     result = []
     for row in rows:
-        providers = {
-            c.source
-            for c in row.advisory.citations.all()
-            if c.summary != "Withdrawn OSV record."
-        }
-        fresh = [
-            feeds[p]
-            for p in sorted(providers)
-            if p in feeds
-            and not feeds[p].error
-            and feeds[p].succeeded
-            and now - feeds[p].succeeded <= LIFETIME
-        ]
+        providers = set()
+        checks = []
+        fresh = set()
+        for citation in row.advisory.citations.all():
+            if citation.summary == "Withdrawn OSV record.":
+                continue
+            p = citation.source
+            providers.add(p)
+            feed = feeds.get(p)
+            # KEV replaces its full catalog. A single ID refresh never renews unrelated records.
+            checked = feed.succeeded if p == "kev" and feed else citation.checked
+            if checked:
+                checks.append(checked)
+            if (
+                feed
+                and not feed.error
+                and feed.succeeded
+                and checked
+                and now - min(checked, feed.succeeded) <= LIFETIME
+            ):
+                fresh.add(p)
         status = {
             "affected": "applicable",
             "not_affected": "not_applicable",
             "fixed": "fixed",
             "under_investigation": "uncertain",
         }[row.status]
-        if not fresh:
+        if not fresh.difference({"kev"}):
             status = "stale_or_offline"
         result.append(
             dict(
                 cve=row.advisory_id,
                 status=status,
-                kev=status == "applicable" and any(f.source == "kev" for f in fresh),
+                kev=status == "applicable" and "kev" in fresh,
                 reviewed=current.observed,
                 providers=sorted(providers),
-                checked=max(
-                    (
-                        feeds[p].checked
-                        for p in providers
-                        if p in feeds and feeds[p].checked
-                    ),
-                    default=None,
-                ),
+                checked=max(checks, default=None),
             )
         )
     return (

@@ -19,6 +19,7 @@ class Advisory(models.Model):
 
 
 class Citation(models.Model):
+    checked = models.DateTimeField(null=True)
     advisory = models.ForeignKey(
         Advisory, on_delete=models.CASCADE, related_name="citations"
     )

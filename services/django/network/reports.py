@@ -501,7 +501,12 @@ def detect(report):
 def scoped_findings(workspace):
     return ServiceFinding.objects.filter(
         after__asset__workspace_id=workspace, before__asset__workspace_id=workspace
-    ).select_related("after__asset", "before")
+    ).select_related(
+        "after__asset",
+        "before",
+        "assessment__job__stream__agent",
+        "assessment__job__alert__incident",
+    )
 
 
 def evidence(f, admin):
@@ -523,7 +528,25 @@ def evidence(f, admin):
     if prior.get("state") != "closed" or current.get("state") != "open":
         return None
     asset = f.after.asset
+    incident = None
+    review = "unlinked" if not asset.agent_id else "pending"
+    entry = getattr(f, "assessment", None)
+    if entry:
+        job = entry.job
+        alert = getattr(job, "alert", None)
+        if (
+            job.stream.agent_id != asset.agent_id
+            or job.stream.agent.workspace_id != asset.workspace_id
+            or job.stream.detector != "service_open"
+            or (alert and alert.incident.stream_id != job.stream_id)
+        ):
+            return None
+        if alert:
+            incident = alert.incident_id
+        review = "alert" if alert else "expected"
     return dict(
+        incident=incident,
+        review=review,
         id=f.id,
         role=asset.role,
         exposure=asset.exposure,

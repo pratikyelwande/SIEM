@@ -174,6 +174,8 @@ export const finding = z
     id,
     ...context,
     rule: z.string(),
+    incident: id.nullable(),
+    review: z.enum(["alert", "pending", "unlinked", "expected"]),
     created: time,
     asset: id,
     fixture: z.boolean(),

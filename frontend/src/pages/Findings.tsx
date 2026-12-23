@@ -82,6 +82,25 @@ export default function Findings({ ws }: { ws: number }) {
                 <Link to={url + r.after.id + "&before=" + r.before.id}>
                   Compare reports
                 </Link>
+                {r.incident ? (
+                  <Link to={"/incidents/" + r.incident}>
+                    Review service incident
+                  </Link>
+                ) : (
+                  <p>
+                    {
+                      {
+                        expected:
+                          "Expected exposure · Scored without a new incident.",
+                        pending:
+                          "Awaiting local scoring. Refresh after the monitoring worker runs.",
+                        unlinked:
+                          "This asset has no enrolled agent. Report evidence remains available.",
+                        alert: "Incident evidence unavailable.",
+                      }[r.review]
+                    }
+                  </p>
+                )}
                 <Link to={"/analyst/network/" + ws + "/service/" + r.id}>
                   Review with AI Analyst
                 </Link>
