@@ -575,6 +575,19 @@ export type Observation = z.infer<typeof observation>;
 export type Snapshot = z.infer<typeof snapshot>;
 
 export const networkApi = {
+  async portReport(workspace: number, address: string) {
+    const ws = z.number().int().positive().parse(workspace);
+    const target = address.trim();
+    if (!z.string().max(45).ip().safeParse(target).success)
+      throw new ApiError(400, "Enter one IPv4 or IPv6 address.");
+    return z
+      .object({ asset: uuid, report: uuid.nullable(), fixture: z.boolean() })
+      .parse(
+        await request("network/workspaces/" + ws + "/assets/lookup/", {
+          target,
+        }),
+      );
+  },
   async inventory(
     page: number,
     agent: string,

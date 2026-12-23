@@ -801,6 +801,37 @@ paths:
       responses:
         '201': {description: Admin approval recorded}
         '409': {description: Target already approved}
+  /network/workspaces/{workspace}/assets/lookup/:
+    parameters: [{$ref: '#/components/parameters/Workspace'}]
+    post:
+      summary: Look up the latest stored port report for one active approval
+      description: Admin only. The address stays in the request body. No traffic is sent to the asset.
+      security: [{session: [], csrf: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [target]
+              properties:
+                target: {type: string, maxLength: 45, description: One literal unicast IP}
+      responses:
+        '200':
+          description: Active asset and most recent report by observation time. Report is null before the first import.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [asset, report, fixture]
+                properties:
+                  asset: {type: string, format: uuid}
+                  report: {type: string, format: uuid, nullable: true}
+                  fixture: {type: boolean}
+        '400': {description: Invalid address or unexpected fields}
+        '403': {description: Admin required}
+        '404': {description: Workspace unavailable or no active approval}
   /network/workspaces/{workspace}/assets/{id}/retire/:
     parameters: [{$ref: '#/components/parameters/Workspace'}, {$ref: '#/components/parameters/Id'}]
     post:

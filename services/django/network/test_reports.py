@@ -24,6 +24,74 @@ class Inventory(TestCase):
     def upload(self, data):
         return self.browser.post(self.path, data, content_type="application/xml")
 
+    def test_lookup_returns_latest_observation_only_for_current_approval(self):
+        path = self.assets + "lookup/"
+        address = {"target": "192.0.2.20"}
+
+        def lookup():
+            return self.browser.post(path, address, format="json")
+
+        self.assertEqual(
+            lookup().json(), dict(asset=self.asset, fixture=True, report=None)
+        )
+        latest = self.upload(sample(True)).json()["reports"][0]["id"]
+        self.upload(sample())
+        response = lookup()
+        self.assertIn("no-store", response["Cache-Control"])
+        self.assertEqual(
+            response.json(), dict(asset=self.asset, fixture=True, report=latest)
+        )
+        self.browser.post(self.assets + self.asset + "/retire/", {}, format="json")
+        self.assertEqual(lookup().status_code, 404)
+        fresh = self.browser.post(
+            self.assets, dict(**address, authorized=True), format="json"
+        ).json()["id"]
+        self.assertEqual(lookup().json(), dict(asset=fresh, fixture=False, report=None))
+        self.assertEqual(ServiceReport.objects.count(), 2)
+
+    def test_lookup_requires_admin_and_an_exact_workspace_address(self):
+        from accounts.models import Membership, Workspace
+
+        path = self.assets + "lookup/"
+        target = dict(target="192.0.2.20")
+        self.assertEqual(self.browser.get(path).status_code, 405)
+        for invalid in (
+            {"target": "192.0.2.0/24"},
+            {"target": "example.invalid"},
+            {"target": "::"},
+            {**target, "authorized": True},
+        ):
+            self.assertEqual(
+                self.browser.post(path, invalid, format="json").status_code, 400
+            )
+        other = Workspace.objects.create(name="Separate")
+        Membership.objects.create(workspace=other, user=self.admin, role="admin")
+        self.assertEqual(
+            self.browser.post(
+                path.replace(f"/{self.ws}/", f"/{other.pk}/"), target, format="json"
+            ).status_code,
+            404,
+        )
+        self.member.role = "analyst"
+        self.member.save()
+        for value in [target, {"target": "192.0.2.21"}]:
+            self.assertEqual(
+                self.browser.post(path, value, format="json").status_code, 403
+            )
+        self.member.delete()
+        self.assertEqual(
+            self.browser.post(path, target, format="json").status_code, 404
+        )
+
+    def test_lookup_normalizes_ipv6(self):
+        asset = self.browser.post(
+            self.assets, dict(target="2001:db8::5", authorized=True), format="json"
+        ).json()["id"]
+        result = self.browser.post(
+            self.assets + "lookup/", dict(target="2001:0db8:0::5"), format="json"
+        )
+        self.assertEqual(result.json()["asset"], asset)
+
     def test_transitions(self):
         self.assertEqual(self.upload(sample()).status_code, 201)
         report = self.upload(sample(True)).json()["reports"][0]["id"]

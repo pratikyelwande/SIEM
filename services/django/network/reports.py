@@ -77,7 +77,17 @@ def literal(value):
     return str(address)
 
 
-class Approval(serializers.Serializer):
+class AssetAddress(serializers.Serializer):
+    target = serializers.CharField(max_length=45)
+
+    def validate_target(self, value):
+        try:
+            return literal(value)
+        except ValueError:
+            raise ValidationError("One exact unicast IP address is required.") from None
+
+
+class Approval(AssetAddress):
     role = serializers.ChoiceField(
         choices=["unknown", "workstation", "database", "web", "gateway", "other"],
         default="unknown",
@@ -88,7 +98,6 @@ class Approval(serializers.Serializer):
     reachability = serializers.ChoiceField(
         choices=["unknown", "local", "internal", "external"], default="unknown"
     )
-    target = serializers.CharField(max_length=45)
     agent_id = serializers.UUIDField(required=False)
     fixture = serializers.BooleanField(default=False)
     authorized = serializers.BooleanField()
@@ -123,10 +132,7 @@ def assets(request, workspace):
     values = args(Approval, request.data)
     if not values.pop("authorized"):
         raise PermissionDenied()
-    try:
-        target = literal(values.pop("target"))
-    except ValueError:
-        raise ValidationError("One exact unicast IP address is required.") from None
+    target = values.pop("target")
     if "agent_id" in values:
         get_object_or_404(Agent, workspace_id=workspace, pk=values["agent_id"])
     asset, new = LabAsset.objects.get_or_create(
@@ -139,6 +145,24 @@ def assets(request, workspace):
         return Response({"detail": "Target already approved."}, status=409)
     audit(request, workspace, "asset.approved", asset.pk)
     return Response(asset_data(asset, admin), status=201)
+
+
+@never_cache
+@api_view(["POST"])
+def lookup(request, workspace):
+    """Resolve an active approval against stored reports. Keep IPs out of URLs."""
+    if not membership(request, workspace):
+        raise PermissionDenied()
+    target = args(AssetAddress, request.data)["target"]
+    asset = LabAsset.objects.filter(
+        workspace_id=workspace, target=target, retired__isnull=True
+    ).first()
+    if asset is None:
+        return Response(
+            {"detail": "No active approval for this IP in this workspace."}, status=404
+        )
+    latest = asset.reports.values_list("pk", flat=True).first()
+    return Response(dict(asset=asset.pk, report=latest, fixture=asset.fixture))
 
 
 @api_view(["POST"])

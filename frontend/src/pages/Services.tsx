@@ -21,19 +21,35 @@ const url = (ws: number, asset: string, report = "") =>
   "&asset=" +
   asset +
   (report ? "&report=" + report : "");
-function Report({ ws, pk, asset }: { ws: number; pk: string; asset: string }) {
+export function Report({
+  ws,
+  pk,
+  asset,
+  preset,
+}: {
+  ws: number;
+  pk: string;
+  asset: string;
+  preset?: URLSearchParams;
+}) {
   const [params, set] = useSearchParams();
   const [page, go] = useState(1);
   const q = new URLSearchParams({ page: String(page) });
-  for (const key of ["protocol", "change", "before"])
-    if (params.get(key)) q.set(key, params.get(key)!);
+  const filters = preset ?? params;
+  for (const key of ["protocol", "change", "before", "state"])
+    if (filters.get(key)) q.set(key, filters.get(key)!);
   const { data, error } = useQuery({
     queryKey: ["detail", ws, asset, pk, q.toString()],
     queryFn: ({ signal }) =>
       get(
         ws,
         "reports/" + id.parse(pk) + "/?" + q,
-        detail.refine((d) => d.report.id === pk && d.asset.id === asset),
+        detail.refine(
+          (d) =>
+            d.report.id === pk &&
+            d.report.asset === asset &&
+            d.asset.id === asset,
+        ),
         signal,
       ),
   });
@@ -69,6 +85,7 @@ function Report({ ws, pk, asset }: { ws: number; pk: string; asset: string }) {
         ports. Missing ports are unobserved.
       </small>
       <div className="row">
+        {preset && <span>Whole report</span>}
         {Object.entries(r.states).map(([k, n]) => (
           <strong key={k}>
             {n} {k}
@@ -82,33 +99,46 @@ function Report({ ws, pk, asset }: { ws: number; pk: string; asset: string }) {
           : "Unknown or restricted"}
         . A reported version alone cannot establish a vulnerability.
       </small>
-      <div className="row">
-        {[
-          ["protocol", "tcp", "udp", "sctp"],
-          [
-            "change",
-            "newly open",
-            "confirmed closure",
-            "not observed",
-            "service changed",
-            "first observed",
-            "unchanged",
-            "inconclusive",
-          ],
-        ].map(([key, ...opts]) => (
-          <select
-            key={key}
-            aria-label={"Filter " + key}
-            value={params.get(key) ?? ""}
-            onChange={(e) => filter(key, e.target.value)}
-          >
-            <option value="">Any {key}</option>
-            {opts.map((o) => (
-              <option key={o}>{o}</option>
-            ))}
-          </select>
-        ))}
-      </div>
+      {preset ? (
+        <h3>Matching observations · {data.count}</h3>
+      ) : (
+        <div className="row">
+          {[
+            ["protocol", "tcp", "udp", "sctp"],
+            [
+              "state",
+              "open",
+              "closed",
+              "filtered",
+              "unfiltered",
+              "open|filtered",
+              "closed|filtered",
+            ],
+            [
+              "change",
+              "newly open",
+              "confirmed closure",
+              "not observed",
+              "service changed",
+              "first observed",
+              "unchanged",
+              "inconclusive",
+            ],
+          ].map(([key, ...opts]) => (
+            <select
+              key={key}
+              aria-label={"Filter " + key}
+              value={params.get(key) ?? ""}
+              onChange={(e) => filter(key, e.target.value)}
+            >
+              <option value="">Any {key}</option>
+              {opts.map((o) => (
+                <option key={o}>{o}</option>
+              ))}
+            </select>
+          ))}
+        </div>
+      )}
       {!data.count && <p>No matching observations.</p>}
       {data.results.map((row, i) => (
         <div key={i} className="row line">

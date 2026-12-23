@@ -13,6 +13,7 @@ urlpatterns = [
     path("workspaces/<int:workspace>/runs/", topology.runs),
     path("workspaces/<int:workspace>/topology/", topology.topology),
     path("workspaces/<int:workspace>/assets/", reports.assets),
+    path("workspaces/<int:workspace>/assets/lookup/", reports.lookup),
     path("workspaces/<int:workspace>/assets/<uuid:pk>/retire/", reports.retire),
     path("workspaces/<int:workspace>/assets/<uuid:pk>/reports/", reports.history),
     path("workspaces/<int:workspace>/reports/", reports.upload),

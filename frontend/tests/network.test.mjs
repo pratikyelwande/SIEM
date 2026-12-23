@@ -4,6 +4,37 @@ import { networkApi } from "../src/lib/api.ts";
 
 const id = "86423497-8d29-4ce8-b208-149909ccad01";
 const signal = new AbortController().signal;
+test("port review uses a CSRF-protected lookup and accepts only one address", async (t) => {
+  const mock = t.mock.method(globalThis, "fetch", async (url, init) => {
+    if (url.endsWith("/csrf/")) return Response.json({ csrfToken: "nonce" });
+    assert.equal(url, "/api/v1/network/workspaces/7/assets/lookup/");
+    assert.equal(init.headers.get("X-CSRFToken"), "nonce");
+    assert.equal(init.method, "POST");
+    assert.deepEqual(JSON.parse(init.body), { target: "2001:db8::5" });
+    return Response.json({ asset: id, report: null, fixture: true });
+  });
+  for (const value of [
+    "",
+    "192.0.2.0/24",
+    "example.invalid",
+    "192.0.2.5 192.0.2.8",
+  ])
+    await assert.rejects(networkApi.portReport(7, value), /one IPv4/);
+  await assert.rejects(networkApi.portReport(0, "192.0.2.5"));
+  assert.equal(mock.mock.callCount(), 0);
+  const result = await networkApi.portReport(7, " 2001:db8::5 ");
+  assert.equal(result.report, null);
+  assert.equal(result.asset, id);
+  mock.mock.mockImplementation(async (url) =>
+    Response.json(
+      url.endsWith("/csrf/")
+        ? { csrfToken: "nonce" }
+        : { asset: id, report: "../", fixture: true },
+    ),
+  );
+  await assert.rejects(networkApi.portReport(7, "192.0.2.5"));
+});
+
 test("network pages validate routes and distinguish empty results from unavailable detail", async (t) => {
   const mock = t.mock.method(globalThis, "fetch", async (url) => {
     assert.equal(
