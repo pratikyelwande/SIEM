@@ -310,7 +310,14 @@ python services/django/manage.py monitor_ops --watch
 
 ### Review ports by IP
 
-Open [Assessment Lab](http://127.0.0.1:5187/assessment) as a workspace administrator. In **Port review**, enter one approved IPv4 or IPv6 address or select a recent approval. Select **Open ports** and click **Review ports**. Change **Review type** to filter the results in place. The whole-report totals remain visible above the matching observations.
+Open [Assessment Lab](http://127.0.0.1:5187/assessment) as a workspace administrator. **Port review** opens the first active host on the current page. Select a host on the left or enter one approved IPv4 or IPv6 address in **Target IP** and click **Review ports**. Change **Profile** to filter the selected report in place. **Clear** removes the target and results from the screen.
+
+- **Ports / Hosts** shows port, protocol, observed state, service, reported product and version, and the change from the preceding report. The state counts above the table cover the whole report. Select **Services** to narrow the displayed page to one service.
+- **Report output** shows the same filtered page as normalized text with earlier and selected observations. The importer discards raw XML and command lines.
+- **Host details** shows context, source, coverage, observation time and any reported OS estimate. **Reports** opens earlier imports by observation time. Choose **Compare reports** for a custom comparison.
+- **Topology** shows recent workspace evidence across hosts. The network map can include other destinations.
+
+Use the arrow keys to move between tabs. On narrow screens, use **Browse hosts and services** to expand the list and the **Assessment view** menu for imports, simulation and related network views.
 
 The lookup uses the most recent observation time in the current approval’s imported Nmap XML reports. It sends no traffic to the asset. For an empty history, use **Import Nmap XML** and select the matching approved asset. For an unknown or retired address, check the workspace and **Asset approvals**. Analysts have masked report history without the address lookup.
 

@@ -133,3 +133,23 @@ SIEM_OPS_IMMEDIATE=yes SIEM_OPS_SIMULATION=no SIEM_FIXTURE_STATE=.local/vm .loca
 ```
 
 Results were 99 Django, 36 agent and 22 frontend tests passed, plus five browser checks. Ruff, migrations, typecheck and production build passed. The isolated frontend export at `74c9b9b` passed test, typecheck, lint and build without the local CSS and planner edits. Eight existing lint warnings and old Browserslist data remain. The project environment lacked PyYAML, so the system Python verified all 57 OpenAPI paths and local references. No schema migration was required.
+
+## Assessment Lab report browser
+
+`fef4f5c` updates [Port review](../native.md#review-ports-by-ip) in the React client. The target and profile toolbar, Hosts and Services list, port table, normalized output, workspace topology, host details and report history reuse existing authorized APIs. No scan, network configuration, extra service or database change was introduced. The first active host on the current page opens automatically for an administrator. Service filtering applies to the displayed page. The output tab uses stored observations because the importer discards raw XML.
+
+The following commands passed on the isolated development worktree with the existing fixture and installed dependencies.
+
+```sh
+cd ~/Downloads/SIEM-network-ops
+source .local/env
+.local/manage check
+.local/manage makemigrations --check --dry-run
+.local/manage migrate --check
+ruff check scripts/ops_browser.py
+ruff format --check scripts/ops_browser.py
+(cd frontend && npm test && npm run typecheck && npm run lint && npm run build)
+.local/browser
+```
+
+All 22 frontend tests and five browser checks passed. ESLint reported eight existing warnings and no errors. Vite warned about stale Browserslist data. An early browser pass timed out on the profile label. The selector now has an explicit accessible name and the test uses its combobox role. The first layout check reached the desktop sign-out control at mobile width, where it is hidden. The repeat opened mobile navigation first. Screens at 360, 520, 720, 865, 1090 and 1360 px fit in both themes after removing duplicate mobile controls. A separate check covered keyboard tab navigation, all five results views at 360 px and mobile switching between import and review. Browser evidence was from the isolated VM fixture only.
