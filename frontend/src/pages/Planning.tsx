@@ -10,6 +10,13 @@ import { get, root, page, scheduled } from "@/lib/visibility";
 import { date } from "@/lib/visibility";
 import { Pages, Result, type Scope } from "./NetworkParts";
 
+function localInput(offsetMinutes: number) {
+  const d = new Date(Date.now() + offsetMinutes * 60000);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 19);
+}
+
 export default function Planning({ ws, admin }: Scope) {
   const [params] = useSearchParams();
   const pinned = params.get("interface_id") || "";
@@ -22,6 +29,17 @@ export default function Planning({ ws, admin }: Scope) {
     ),
     [selection, selectInterface] = useState(pinned),
     [requested, setRequested] = useState(""),
+    [startAt, setStartAt] = useState(() => localInput(1)),
+    [endAt, setEndAt] = useState(() => localInput(61)),
+    [reason, setReason] = useState(""),
+    [submitted, setSubmitted] = useState<{
+      kind: string;
+      iface: string;
+      agentId: string;
+      requested: string;
+      start: string;
+      end: string;
+    } | null>(null),
     [notice, say] = useState(""),
     [busy, wait] = useState(false);
   const interfaces = useQuery({
@@ -151,13 +169,36 @@ export default function Planning({ ws, admin }: Scope) {
                     return;
                   }
                   if (planned) {
+                    const ifaceId = String(f.get("interface") || "");
+                    const targetIface = interfaces.data?.results.find(
+                      (x) => x.id === ifaceId,
+                    );
+                    const finalReason =
+                      reason.trim() ||
+                      (kind === "mac"
+                        ? "Planned local MAC change"
+                        : "Planned local LAN IP change");
+                    const startIso = instant("start");
+                    const endIso = instant("end");
                     void save("windows/", {
                       ...shared,
-                      end: instant("end"),
-                      reason: f.get("reason"),
+                      start: startIso,
+                      end: endIso,
+                      reason: finalReason,
                       requested,
                     }).then((ok) => {
-                      if (ok) setRequested("");
+                      if (ok) {
+                        setSubmitted({
+                          kind,
+                          iface: ifaceId,
+                          agentId: targetIface?.agent_id ?? "",
+                          requested,
+                          start: startIso,
+                          end: endIso,
+                        });
+                        setRequested("");
+                        setReason("");
+                      }
                     });
                   } else
                     void save("schedules/", {
@@ -208,6 +249,7 @@ export default function Planning({ ws, admin }: Scope) {
                         say("");
                         setProblem("");
                         setRequested("");
+                        setSubmitted(null);
                       }}
                     >
                       <option value="inventory">Read-only inventory</option>
@@ -247,6 +289,8 @@ export default function Planning({ ws, admin }: Scope) {
                       name="start"
                       required
                       step="1"
+                      value={startAt}
+                      onChange={(e) => setStartAt(e.target.value)}
                     />
                   </label>
                   {planned ? (
@@ -258,6 +302,8 @@ export default function Planning({ ws, admin }: Scope) {
                           required
                           step="1"
                           name="end"
+                          value={endAt}
+                          onChange={(e) => setEndAt(e.target.value)}
                         />
                       </label>
                       <div className="flex flex-wrap items-end gap-2">
@@ -296,16 +342,25 @@ export default function Planning({ ws, admin }: Scope) {
                       </div>
                       <details className="w-full"><summary>About generated values</summary><small>
                         {kind === "mac"
-                          ? "Generates a valid unicast locally-administered MAC (02:xx:…) for recording this planned window. Apply real changes locally as the OS admin."
-                          : "Generates a valid RFC 1918 private /24 LAN address for recording this planned window. Apply real changes locally via OS/router admin."}
+                          ? "Generates a valid unicast locally-administered MAC (02:xx:…) to record in this planned window. Start, End, and Reason are pre-filled with defaults so you can submit right away. Real interface changes are applied locally by the OS admin (never executed by the browser)."
+                          : "Generates a valid RFC 1918 private /24 LAN address to record in this planned window. Start, End, and Reason are pre-filled with defaults so you can submit right away. Real interface changes are applied locally via OS/router admin."}
                       </small></details>
-                      <input
-                        required
-                        name="reason"
-                        aria-label="Reason"
-                        maxLength={250}
-                        placeholder="Maintenance reason"
-                      />
+                      <label className="w-full max-w-md">
+                        Maintenance reason{" "}
+                        <input
+                          name="reason"
+                          aria-label="Reason"
+                          maxLength={250}
+                          value={reason}
+                          onChange={(e) => setReason(e.target.value)}
+                          placeholder={
+                            kind === "mac"
+                              ? "Planned local MAC change"
+                              : "Planned local LAN IP change"
+                          }
+                          className="block w-full mt-1"
+                        />
+                      </label>
                     </>
                   ) : (
                     <>
@@ -333,14 +388,66 @@ export default function Planning({ ws, admin }: Scope) {
                       </label>
                     </>
                   )}
-                  <button
-                    className="act"
-                    disabled={!interfaces.data.count || busy}
-                  >
-                    {planned ? "Record window" : "Propose schedule"}
-                  </button>
+                  <div className="w-full flex flex-wrap items-center gap-3 pt-1">
+                    <button
+                      type="submit"
+                      className="act act-primary"
+                      disabled={!interfaces.data.count || busy}
+                    >
+                      {planned
+                        ? kind === "mac"
+                          ? "Submit planned MAC"
+                          : "Submit planned IP"
+                        : "Propose schedule"}
+                    </button>
+                    {planned && (
+                      <button
+                        type="button"
+                        className="act"
+                        onClick={() => {
+                          choose("simulation");
+                          setSubmitted(null);
+                        }}
+                      >
+                        Switch to simulator
+                      </button>
+                    )}
+                  </div>
                 </div>
               </form>
+              {submitted && (
+                <div
+                  role="status"
+                  className="rounded-xl border border-teal-500/40 bg-teal-500/10 p-4 space-y-2 text-sm"
+                >
+                  <p className="font-semibold">
+                    Planned {submitted.kind === "mac" ? "MAC" : "LAN IP"}{" "}
+                    submitted &amp; recorded in Maintenance windows
+                  </p>
+                  <p className="font-mono break-all">
+                    Requested: {submitted.requested} ·{" "}
+                    {date(submitted.start)} → {date(submitted.end)}
+                  </p>
+                  <small className="block">
+                    SIEM never modifies a live network interface from the
+                    browser. Apply the change locally as the authorized OS/router
+                    administrator, then compare before/after observations in
+                    Identity history.
+                  </small>
+                  <div className="flex flex-wrap gap-3 pt-1">
+                    <Link
+                      to={"/network?interface_id=" + submitted.iface}
+                    >
+                      Open Identity history
+                    </Link>
+                    {submitted.agentId && (
+                      <Link to={"/agents/" + submitted.agentId + "/lab"}>
+                        Test in simulator
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              )}
               {!interfaces.data.count && "Collect an interface reading first."}
               <Pages n={i} total={interfaces.data.count} go={interfacesPage} />
             </>
