@@ -3,12 +3,14 @@ import { useAppSelector } from "@/store/hooks";
 import Topology from "./Topology";
 import Findings from "./Findings";
 import Planning from "./Planning";
+import PacketLab from "./PacketLab";
 import Services from "./Services";
 import "./visibility.css";
 
 const tabs = {
   identity: "Identity",
   services: "Services",
+  simulator: "Packet simulator",
   planning: "Change planning",
   route: "Route hops",
   capture: "Flow history",
@@ -72,6 +74,8 @@ export default function NetworkTabs({
         runs(view, ws)
       ) : view === "findings" ? (
         <Findings ws={ws} key={ws} />
+      ) : view === "simulator" ? (
+        <PacketLab />
       ) : view === "map" ? (
         <Topology key={ws} ws={ws} />
       ) : view === "planning" ? (

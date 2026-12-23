@@ -559,7 +559,8 @@ function Inventory({ refresh }: { refresh: () => void }) {
 
 function Runs({ kind, ws }: { kind: string; ws: number }) {
   const [page, go] = useState(1);
-  const [selected, select] = useState("");
+  const [params] = useSearchParams();
+  const [selected, select] = useState(params.get("event_id") || "");
   const { data, error } = useQuery({
     queryKey: ["runs", kind, ws, page],
     queryFn: ({ signal }) =>

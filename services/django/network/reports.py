@@ -2,6 +2,7 @@
 
 import hashlib
 import re
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 from ipaddress import ip_address
 from xml.etree import ElementTree as ET
@@ -77,6 +78,16 @@ def literal(value):
 
 
 class Approval(serializers.Serializer):
+    role = serializers.ChoiceField(
+        choices=["unknown", "workstation", "database", "web", "gateway", "other"],
+        default="unknown",
+    )
+    exposure = serializers.ChoiceField(
+        choices=["unknown", "expected", "unexpected"], default="unknown"
+    )
+    reachability = serializers.ChoiceField(
+        choices=["unknown", "local", "internal", "external"], default="unknown"
+    )
     target = serializers.CharField(max_length=45)
     agent_id = serializers.UUIDField(required=False)
     fixture = serializers.BooleanField(default=False)
@@ -86,6 +97,9 @@ class Approval(serializers.Serializer):
 def asset_data(asset, admin):
     return dict(
         id=asset.id,
+        role=asset.role,
+        exposure=asset.exposure,
+        reachability=asset.reachability,
         target=asset.target if admin else "masked",
         agent_id=asset.agent_id,
         approved=asset.approved,
@@ -173,6 +187,22 @@ class LimitedTree(ET.TreeBuilder):
         return super().end(tag)
 
 
+def label(node, key, limit):
+    """Keep only short catalog labels. Ignore banners, paths and arbitrary text."""
+    value = node.get(key, "").strip() if node is not None else ""
+    if (
+        not value
+        or len(value) > limit
+        or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9 ._+()~-]*", value)
+    ):
+        return ""
+    if re.search(
+        r"(?i)password|token|secret|cookie|authorization|bearer|api.key", value
+    ):
+        return ""
+    return value
+
+
 def parse(body):
     tree = ET.fromstring(body, parser=ET.XMLParser(target=LimitedTree()))
     if tree.tag != "nmaprun" or tree.get("scanner", "nmap") != "nmap":
@@ -193,6 +223,17 @@ def parse(body):
             "ipv6" if ":" in target else "ipv4"
         ):
             raise ValueError
+        matches = host.findall("os/osmatch")
+        if len(matches) > 32 or len(host.findall("ports")) > 1:
+            raise ValueError
+        guesses = []
+        for match in matches:
+            accuracy = int(match.attrib["accuracy"])
+            if not 0 <= accuracy <= 100:
+                raise ValueError
+            if guess := label(match, "name", 96):
+                guesses.append((accuracy, guess))
+        confidence, guess = max(guesses, default=(None, ""))
         ports = {}
         for port in host.findall("ports/port"):
             count += 1
@@ -217,7 +258,17 @@ def parse(body):
             ports[key] = dict(
                 protocol=key[0], port=key[1], state=state, service=name or None
             )
-        records[target] = [ports[k] for k in sorted(ports)]
+            for attr in ("product", "version"):
+                if val := label(service, attr, 64):
+                    ports[key][attr] = val
+        records[target] = dict(
+            ports=[ports[k] for k in sorted(ports)],
+            os_guess=guess,
+            os_confidence=confidence,
+            coverage="partial"
+            if ports or host.find("ports/extraports") is not None
+            else "unknown",
+        )
     if count != len(tree.findall(".//port")) or len(tree.findall(".//address")) != sum(
         len(h.findall("address")) for h in hosts
     ):
@@ -266,11 +317,23 @@ def upload(request, workspace):
         return Response(
             {"detail": "Every host requires an exact approved target."}, status=403
         )
+    if "asset" in request.query_params:
+        selected = serializers.UUIDField().run_validation(request.query_params["asset"])
+        if len(approved) != 1 or next(iter(approved.values())).pk != selected:
+            audit(request, workspace, "import.denied", "asset")
+            return Response(
+                {"detail": "The report must contain only the selected approved asset."},
+                status=403,
+            )
     digest = hashlib.sha256(request.data).hexdigest()
     results = []
     for target, asset in approved.items():
         prior = asset.reports.filter(reported=reported).first()
-        if prior and prior.ports != records[target]:
+        if (
+            prior
+            and prior.digest != digest
+            and any(getattr(prior, k) != v for k, v in records[target].items())
+        ):
             transaction.set_rollback(True)
             return Response(
                 {"detail": "Conflicting reports for the same asset and time."},
@@ -280,7 +343,7 @@ def upload(request, workspace):
             imported_by=request.user,
             reported=reported,
             digest=digest,
-            ports=records[target],
+            **records[target],
         )
         audit(
             request,
@@ -304,6 +367,8 @@ def summary(report):
         reported=report.reported,
         imported=report.imported,
         source="Operator Nmap XML",
+        coverage=report.coverage,
+        states=dict(Counter(p["state"] for p in report.ports)),
         count=len(report.ports),
     )
 
@@ -382,13 +447,18 @@ def detail(request, workspace, pk):
             v = row[key]
             if v:
                 row[key] = dict(
-                    state=v["state"], service=safe_service(v["service"], admin)
+                    state=v["state"],
+                    service=safe_service(v["service"], admin),
+                    product=v.get("product") if admin else None,
+                    version=v.get("version") if admin else None,
                 )
         rows.append(row)
     start = (params["page"] - 1) * 25
     return Response(
         dict(
             asset=asset_data(report.asset, admin),
+            os_guess=report.os_guess if admin else None,
+            os_confidence=report.os_confidence if admin else None,
             report=summary(report),
             before=summary(before) if before else None,
             operator=report.imported_by_id if admin else None,
@@ -455,6 +525,9 @@ def evidence(f, admin):
     asset = f.after.asset
     return dict(
         id=f.id,
+        role=asset.role,
+        exposure=asset.exposure,
+        reachability=asset.reachability,
         rule=f.rule,
         created=f.created,
         asset=asset.id,

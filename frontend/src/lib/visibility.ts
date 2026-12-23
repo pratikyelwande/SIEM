@@ -20,7 +20,13 @@ export const get = async <T extends z.ZodTypeAny>(
       AbortSignal.any([signal, AbortSignal.timeout(15000)]),
     ),
   );
+const context = {
+  role: z.string(),
+  exposure: z.string(),
+  reachability: z.string(),
+};
 const asset = z.object({
+  ...context,
   id,
   target: z.string(),
   agent_id: id.nullable(),
@@ -33,11 +39,18 @@ const report = z.object({
   asset: id,
   reported: time,
   imported: time,
+  coverage: z.string(),
+  states: z.record(number),
   source: z.string(),
   count: number,
 });
 const value = z
-  .object({ state: z.string(), service: z.string().nullable() })
+  .object({
+    state: z.string(),
+    service: z.string().nullable(),
+    product: z.string().nullable(),
+    version: z.string().nullable(),
+  })
   .nullable();
 const observation = z.object({
   protocol: z.string(),
@@ -52,12 +65,14 @@ export const detail = page(observation).extend({
   asset,
   report,
   before: report.nullable(),
+  os_guess: z.string().nullable(),
+  os_confidence: number.nullable(),
   operator: number.nullable(),
   digest: z.string().nullable(),
 });
 export const approve = async (ws: number, data: object) =>
   asset.parse(await request(root(ws) + "assets/", data));
-export const upload = async (ws: number, file: File) => {
+export const upload = async (ws: number, file: File, selected: string) => {
   if (file.size > 262144 || !file.size) throw new Error("Invalid report size");
   return z
     .object({
@@ -66,7 +81,9 @@ export const upload = async (ws: number, file: File) => {
         .min(1)
         .max(64),
     })
-    .parse(await request(root(ws) + "reports/", file));
+    .parse(
+      await request(root(ws) + "reports/?asset=" + id.parse(selected), file),
+    );
 };
 export const runs = page(
   z.object({
@@ -155,6 +172,7 @@ export const scheduled = z.object({
 export const finding = z
   .object({
     id,
+    ...context,
     rule: z.string(),
     created: time,
     asset: id,

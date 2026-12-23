@@ -65,8 +65,22 @@ function Report({ ws, pk, asset }: { ws: number; pk: string; asset: string }) {
         <Link to={url(ws, asset, r.id)}>After · {date(r.reported)}</Link>
       </div>
       <small>
-        Service names are observations. Versions and vulnerabilities are
-        unknown. Missing entries are unobserved.
+        Scope · One approved asset · Coverage {r.coverage} · {r.count} reported
+        ports. Missing ports are unobserved.
+      </small>
+      <div className="row">
+        {Object.entries(r.states).map(([k, n]) => (
+          <strong key={k}>
+            {n} {k}
+          </strong>
+        ))}
+      </div>
+      <small>
+        Reported OS guess ·{" "}
+        {data.os_guess
+          ? data.os_guess + " (" + data.os_confidence + "% confidence)"
+          : "Unknown or restricted"}
+        . A reported version alone cannot establish a vulnerability.
       </small>
       <div className="row">
         {[
@@ -103,11 +117,25 @@ function Report({ ws, pk, asset }: { ws: number; pk: string; asset: string }) {
           </b>
           <span>
             {row.before
-              ? [row.before.state, row.before.service].join(" ")
+              ? [
+                  row.before.state,
+                  row.before.service,
+                  row.before.product,
+                  row.before.version,
+                ]
+                  .filter(Boolean)
+                  .join(" ")
               : "No earlier reading"}{" "}
             →{" "}
             {row.after
-              ? [row.after.state, row.after.service].join(" ")
+              ? [
+                  row.after.state,
+                  row.after.service,
+                  row.after.product,
+                  row.after.version,
+                ]
+                  .filter(Boolean)
+                  .join(" ")
               : "Not observed"}
           </span>
           <strong>{row.change}</strong>
@@ -175,7 +203,9 @@ export default function Services({
     queryKey: ["assets", ws, page],
     queryFn: ({ signal }) => get(ws, "assets/?page=" + page, assets, signal),
   });
-  const selected = params.get("asset") || data?.results[0]?.id;
+  const active = data?.results.filter((a) => !a.retired) ?? [];
+  const selected = params.get("asset") || active[0]?.id || data?.results[0]?.id;
+  const approved = active.find((a) => a.id === selected);
   async function act(fn: () => Promise<string>) {
     wait(true);
     say("");
@@ -202,6 +232,9 @@ export default function Services({
               await approve(ws, {
                 target: f.get("target"),
                 agent_id: f.get("agent") || undefined,
+                role: f.get("role"),
+                exposure: f.get("exposure"),
+                reachability: f.get("reachability"),
                 authorized: true,
                 fixture: f.has("fixture"),
               });
@@ -224,6 +257,26 @@ export default function Services({
               aria-label="Linked agent"
               placeholder="Optional enrolled agent UUID"
             />
+          </div>
+          <div className="row">
+            {Object.entries({
+              role: ["workstation", "database", "web", "gateway", "other"],
+              exposure: ["expected", "unexpected"],
+              reachability: ["local", "internal", "external"],
+            }).map(([key, options]) => (
+              <label key={key}>
+                {key === "exposure" ? "New exposure" : key}{" "}
+                <select
+                  name={key}
+                  aria-label={key === "exposure" ? "New exposure" : key}
+                >
+                  <option value="unknown">Unknown</option>
+                  {options.map((x) => (
+                    <option key={x}>{x}</option>
+                  ))}
+                </select>
+              </label>
+            ))}
           </div>
           <label>
             <input name="fixture" type="checkbox" /> Synthetic fixture
@@ -249,7 +302,8 @@ export default function Services({
                 return;
               }
               void act(async () => {
-                const d = await upload(ws, file);
+                if (!approved) return "Select an active approval.";
+                const d = await upload(ws, file, approved.id);
                 form.reset();
                 const first = d.reports[0];
                 set({
@@ -264,7 +318,38 @@ export default function Services({
               });
             }}
           >
-            <h2>Import offline Nmap XML</h2>
+            <h2>Assessment · Import offline Nmap XML</h2>
+            <label>
+              Approved asset{" "}
+              <select
+                required
+                aria-label="Approved asset"
+                value={approved?.id ?? ""}
+                onChange={(e) =>
+                  set({
+                    view: "services",
+                    workspace: String(ws),
+                    asset: e.target.value,
+                  })
+                }
+              >
+                <option value="" disabled>
+                  Select an active approval
+                </option>
+                {active.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.fixture ? "Fixture · " : ""}
+                    {a.target} · {a.role}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {!approved && (
+              <small>
+                Choose an active asset on this page or open Asset approvals
+                first.
+              </small>
+            )}
             <small>
               Owned, pre-approved targets only · 256 KiB · DTD-free · No scans
               run here.
@@ -277,7 +362,7 @@ export default function Services({
                 aria-label="Nmap XML"
                 accept=".xml,application/xml"
               />
-              <button className="act" disabled={busy}>
+              <button className="act" disabled={busy || !approved}>
                 Import report
               </button>
             </div>

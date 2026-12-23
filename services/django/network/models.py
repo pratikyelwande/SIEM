@@ -195,6 +195,9 @@ class NetworkChangeRun(models.Model):
 
 
 class LabAsset(models.Model):
+    role = models.CharField(max_length=16, default="unknown")
+    exposure = models.CharField(max_length=16, default="unknown")
+    reachability = models.CharField(max_length=16, default="unknown")
     id = models.UUIDField(primary_key=True, default=uuid4)
     workspace = models.ForeignKey("accounts.Workspace", on_delete=models.PROTECT)
     target = models.GenericIPAddressField()
@@ -215,6 +218,9 @@ class LabAsset(models.Model):
 
 
 class ServiceReport(models.Model):
+    os_guess = models.CharField(max_length=96, blank=True)
+    os_confidence = models.PositiveSmallIntegerField(null=True)
+    coverage = models.CharField(max_length=16, default="unknown")
     id = models.UUIDField(primary_key=True, default=uuid4)
     asset = models.ForeignKey(
         LabAsset, related_name="reports", on_delete=models.PROTECT

@@ -1,11 +1,15 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { graph, get } from "@/lib/visibility";
+import { graph, get, runs } from "@/lib/visibility";
 import { date } from "@/lib/visibility";
 import { Result } from "./NetworkParts";
 
 export default function Topology({ ws }: { ws: number }) {
+  const routes = useQuery({
+    queryKey: ["routeSummary", ws],
+    queryFn: ({ signal }) => get(ws, "runs/?kind=route", runs, signal),
+  });
   const [list, toggle] = useState(false);
   const { data, error } = useQuery({
     queryKey: ["graph", ws],
@@ -31,6 +35,39 @@ export default function Topology({ ws }: { ws: number }) {
         Recent evidence · Replies describe individual measurements. No path is
         inferred between responders.
       </p>
+      {routes.error && <Result error={routes.error} />}
+      {routes.data?.results.slice(0, 4).map(
+        ({ agent, reading: r, source }) =>
+          r.route && (
+            <section key={r.event_id} className="panel">
+              <h3>
+                {source === "fixture" ? "Fixture · " : ""}
+                {agent} · Destination {r.route.destination}
+              </h3>
+              <small>
+                {date(r.route.at)} · {r.route.status} · Gateway{" "}
+                {r.snapshot.gateways.join(", ") || "unknown"}
+              </small>
+              <ol
+                className={list ? "space-y-2" : "row"}
+                aria-label="Observed hops"
+              >
+                {r.route.hops.map((h) => (
+                  <li
+                    key={h.ttl}
+                    className="border border-zinc-700 p-2 rounded-md break-all"
+                  >
+                    Hop {h.ttl} · {h.address ?? "No reply"}{" "}
+                    {h.rtt_ms !== null && " · " + h.rtt_ms + " ms"}
+                  </li>
+                ))}
+              </ol>
+              <Link to={path + "&view=route&event_id=" + r.event_id}>
+                Route history
+              </Link>
+            </section>
+          ),
+      )}
       {data.truncated && (
         <p role="status">
           Showing a bounded selection. Open histories for all observations.

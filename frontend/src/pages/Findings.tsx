@@ -64,6 +64,10 @@ export default function Findings({ ws }: { ws: number }) {
               <>
                 <strong>Closed → open</strong>
                 <p>
+                  Role {r.role} · New exposure {r.exposure} · Reachability{" "}
+                  {r.reachability}
+                </p>
+                <p>
                   This observation alone cannot establish a compromise, software
                   version or vulnerability.
                 </p>

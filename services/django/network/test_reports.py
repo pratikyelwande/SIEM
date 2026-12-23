@@ -163,3 +163,40 @@ class Inventory(TestCase):
             self.member.delete()
             self.assertEqual(ask("explain").status_code, 404)
             self.assertEqual(model.call_count, 2)
+
+    def test_bound_assessment_and_untrusted_labels(self):
+        xml = (
+            sample()
+            .replace(
+                b'<service name="ssh"',
+                b'<service product="Example" version="2.7" name="ssh"',
+            )
+            .replace(
+                b"</host>",
+                b'<os><osmatch name="Fixture Linux" accuracy="68"/></os></host>',
+            )
+        )
+        path = self.path + "?asset="
+        self.assertEqual(
+            self.browser.post(
+                path + "00000000-0000-4000-8000-000000000001",
+                xml,
+                content_type="application/xml",
+            ).status_code,
+            403,
+        )
+        r = self.browser.post(
+            path + self.asset, xml, content_type="application/xml"
+        ).json()["reports"][0]
+        detail = self.path + r["id"] + "/"
+        row = self.browser.get(detail).json()
+        self.assertEqual((row["os_guess"], row["os_confidence"]), ("Fixture Linux", 68))
+        self.assertEqual(row["results"][0]["after"]["version"], "2.7")
+        self.assertEqual(row["report"]["states"], {"open": 3, "closed": 1})
+        self.assertEqual(row["report"]["coverage"], "partial")
+        self.assertEqual(self.upload(xml.replace(b'"68"', b'"101"')).status_code, 400)
+        self.member.role = "analyst"
+        self.member.save()
+        text = self.browser.get(detail).content.decode()
+        for value in ("Example", "Fixture Linux", "2.7"):
+            self.assertNotIn(value, text)
