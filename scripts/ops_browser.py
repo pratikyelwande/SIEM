@@ -1,14 +1,98 @@
 """Run against the isolated fixture environment with a signed-in test operator."""
 
+import json
 import os
 import shutil
 import sqlite3
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 from synthetic_inventory import sample
+
+
+def immediate(page, vm, state):
+    # Keep the one-use policy separate from any existing local authorization.
+    page.goto("/agents/" + vm["id"] + "/lab")
+
+    def propose():
+        if page.get_by_label("Environment").input_value() != "simulator":
+            raise ValueError("Only the in-memory simulator is permitted")
+        page.get_by_label("I understand the risks", exact=False).check()
+        page.get_by_role("button", name="Request test").click()
+        page.get_by_text("Awaiting local approval", exact=True).wait_for()
+        results = page.request.get(
+            "/api/v1/network/agents/" + vm["id"] + "/changes/"
+        ).json()["results"]
+        (row,) = [r for r in results if r["status"] == "requested"]
+        if (
+            row["agent_id"] != vm["id"]
+            or row["backend"] != "simulator"
+            or row["cycles"] != 1
+        ):
+            raise ValueError("Simulator scope mismatch.")
+        return row
+
+    row = propose()
+    key = row["request_id"]
+    with tempfile.TemporaryDirectory(dir=state) as private:
+        folder = Path(private)
+        with (
+            sqlite3.connect(
+                (state / "state.sqlite3").as_uri() + "?mode=ro", uri=True
+            ) as src,
+            sqlite3.connect(folder / "state.sqlite3") as dst,
+        ):
+            src.backup(dst)
+        (folder / "state.sqlite3").chmod(0o600)
+        policy = {
+            k: row[k]
+            for k in (
+                "request_id",
+                "profile",
+                "interface",
+                "backend",
+                "cycles",
+                "interval_seconds",
+            )
+        }
+        with (folder / "lab-approval.json").open("x") as output:
+            json.dump(policy, output)
+        (folder / "lab-approval.json").chmod(0o600)
+        cmd = [
+            sys.executable,
+            "-m",
+            "python_agent.lab",
+            "--state",
+            private,
+            "--request",
+            key,
+        ]
+        assert "Dry run" in subprocess.check_output(cmd, text=True, timeout=20)
+        subprocess.run(
+            [*cmd, "--approve"],
+            input=f"APPROVE simulator {key}\n",
+            text=True,
+            check=True,
+            timeout=60,
+            stdout=subprocess.DEVNULL,
+        )
+    page.get_by_role("button", name="Refresh", exact=True).click()
+    article = page.locator("article").filter(has_text=key)
+    article.get_by_text("Restoration verified", exact=True).wait_for()
+    assert (
+        "Rollback verified" in article.inner_text()
+        and row["proposed"]["address"] in article.inner_text()
+    )
+    cancelled = propose()
+    article = page.locator("article").filter(has_text=cancelled["request_id"])
+    article.get_by_role("button", name="Cancel test").click()
+    article.get_by_text("Cancelled", exact=True).wait_for()
+    print(
+        "PASS immediate simulator dry run, observed profile, verified rollback and cancellation"
+    )
 
 
 def test(page):
@@ -61,6 +145,14 @@ def test(page):
     link("Packet simulator")
     page.get_by_role("button", name="Filtered", exact=True).click()
     see("1,000 ms · Timeout")
+    if os.getenv("SIEM_OPS_FLOWS") == "yes":
+        link("Route hops")
+        page.get_by_text("No reply", exact=False).first.wait_for()
+        link("Flow history")
+        see("5 matching flows")
+        page.get_by_label("Historical run").select_option(index=1)
+        see("No traffic observed in this capture.")
+        print("PASS indexed flow history and empty capture", flush=True)
     link("Network map")
     page.get_by_text("No reply", exact=False).first.wait_for()
     page.get_by_role("button", name="List view").focus()
@@ -72,6 +164,12 @@ def test(page):
     link("Open service alerts")
     link("Inspect evidence")
     see("Closed → open")
+    if os.getenv("SIEM_OPS_INCIDENTS") == "yes":
+        link("Review service incident")
+        link("Ask AI Analyst")
+        see("R2 · Compare reports")
+        page.go_back()
+        page.go_back()
     link("Review with AI Analyst")
     page.get_by_role("button", name="Explain finding").click()
     see("Evidence only")
@@ -156,9 +254,29 @@ def test(page):
             stdout=subprocess.DEVNULL,
         )
         subprocess.run(cmd, timeout=20, check=True, stdout=subprocess.DEVNULL)
+        job = next(
+            j
+            for j in page.request.get(root + "schedules/").json()["results"]
+            if j["id"] == key
+        )
+        (run,) = job["runs"]
+        assert (
+            job["source"] == "fixture"
+            and job["kind"] == "simulation"
+            and job["agent"] == vm["id"]
+        )
+        assert (
+            run["rollback"] == "verified"
+            and run["result"]["observed"]
+            != run["result"]["before"]
+            == run["result"]["after"]
+        )
         page.reload()
         see("Simulation only · rollback verified · Physical restoration unknown")
-        print("PASS scheduled VM fixture simulation, rollback and restart")
+        print("PASS scheduled VM fixture simulation, rollback and restart", flush=True)
+        if os.getenv("SIEM_OPS_IMMEDIATE") == "yes":
+            immediate(page, vm, state)
+
     print("PASS VPN prerequisites, planned window and pinned simulator preview")
     page.get_by_role("button", name="Sign out").click()
     page.get_by_role("button", name="Sign in", exact=True).wait_for()

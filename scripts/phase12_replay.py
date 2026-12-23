@@ -64,7 +64,7 @@ def exercise(page, state, identity, mail, workspace):
             dict(name="sample.xml", mimeType="application/xml", buffer=sample(second))
         )
         with page.expect_response(
-            lambda r: r.url.endswith("/reports/") and r.request.method == "POST"
+            lambda r: "/reports/?asset=" in r.url and r.request.method == "POST"
         ) as response:
             click("Import report", "button")
         assert response.value.ok
