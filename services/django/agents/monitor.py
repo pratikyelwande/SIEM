@@ -108,6 +108,10 @@ def monitor(request, pk):
             heartbeat=agent.last_seen,
             last_event=last,
             last_sample=latest.received if latest else None,
+            endpoint_queue=latest.data.get("delivery") if latest else None,
+            queue_observed=latest.observed
+            if latest and "delivery" in latest.data
+            else None,
             outcome=latest.outcome if latest else None,
             pending_samples=agent.samples.filter(outcome="pending").count(),
             baseline=policy.baseline.get("count", 0)

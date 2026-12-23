@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from .collector import collect, get, open_state, put
+from .collector import CAPACITY, collect, get, open_state, put
 from .network import inventory, output, read_json
 from .network_schema import NAME, addresses, check, fields, number, timestamp
 from .transport import Client, sync
@@ -38,9 +38,15 @@ def validate_router(report, name, observed):
 
 
 def validate(doc):
+    delivery = isinstance(doc, dict) and "delivery" in doc
+    if delivery:
+        fields(doc["delivery"], "queued previous")
+        number(doc["delivery"]["queued"], 0, CAPACITY)
+        check(doc["delivery"]["previous"] in ("unknown", "failed", "acknowledged"))
     fields(
         doc,
-        "id observed cpu memory disk memory_bytes processes running connections interface link gateways signal_dbm rx_bytes tx_bytes connectivity latency_ms router",
+        "id observed cpu memory disk memory_bytes processes running connections interface link gateways signal_dbm rx_bytes tx_bytes connectivity latency_ms router"
+        + (" delivery" if delivery else ""),
     )
     check(isinstance(doc["id"], str) and str(UUID(doc["id"])) == doc["id"])
     observed = timestamp(doc["observed"])
@@ -170,14 +176,36 @@ def send(db, client, generate):
     validate(doc)
     result = client.post(f"agents/{get(db, 'id')}/health/samples/", doc)
     check(isinstance(result, dict) and result.get("id") == doc["id"])
+    interval = result.get("interval", 60)
+    check(type(interval) is int and interval in (60, 300))
     with db:
         db.execute(
             "DELETE FROM settings WHERE key='health.pending' AND value=?", (body,)
         )
-
-    interval = result.get("interval", 60)
-    check(type(interval) is int and interval in (60, 300))
     return interval
+
+
+def transfer(db, client, measure):
+    def generate():
+        return dict(
+            measure(),
+            delivery={
+                "queued": db.execute("SELECT COUNT(*) FROM pending").fetchone()[0],
+                "previous": get(db, "health.delivery") or "unknown",
+            },
+        )
+
+    try:
+        # Persist the immutable sample before the first network request.
+        interval = send(db, client, generate)
+        count = sync(db, client)
+    except (ConnectionError, ValueError):
+        with db:
+            put(db, "health.delivery", "failed")
+        raise
+    with db:
+        put(db, "health.delivery", "acknowledged")
+    return interval, count
 
 
 def main():
@@ -214,8 +242,7 @@ def main():
             ):
                 if path:
                     collect(db, path, False, source)
-            count = sync(db, client)
-            interval = send(
+            interval, count = transfer(
                 db,
                 client,
                 lambda: sample(args.interface, args.check_internet, args.router_export),

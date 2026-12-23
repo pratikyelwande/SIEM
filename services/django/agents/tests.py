@@ -97,6 +97,7 @@ class HostTests(TestCase):
             dict(cpu=101),
             dict(running=10),
             dict(payload="no"),
+            dict(delivery=dict(queued=1001, previous="failed")),
             dict(latency_ms=2),
         ):
             self.assertEqual(self.post(**changes).status_code, 400)
@@ -325,3 +326,10 @@ class HostTests(TestCase):
         self.assertFalse(policy.baseline)
         with self.assertRaises(CommandError):
             review()
+
+    def test_monitor_reports_only_observed_endpoint_backlog(self):
+        path = self.base + self.pk + "/monitor/"
+        self.assertIsNone(self.client.get(path).json()["endpoint_queue"])
+        queue = dict(queued=4, previous="failed")
+        self.assertEqual(self.post(delivery=queue).status_code, 202)
+        self.assertEqual(self.client.get(path).json()["endpoint_queue"], queue)

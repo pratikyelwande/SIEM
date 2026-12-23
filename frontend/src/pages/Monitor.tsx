@@ -18,6 +18,13 @@ const schema = z.object({
   heartbeat: time,
   last_event: time,
   last_sample: time,
+  endpoint_queue: z
+    .object({
+      queued: count,
+      previous: z.enum(["failed", "unknown", "acknowledged"]),
+    })
+    .nullable(),
+  queue_observed: time,
   outcome: z.string().nullable(),
   pending_samples: count,
   baseline: count,
@@ -79,6 +86,13 @@ export default function Monitor({ agent }: { agent: string }) {
           "Last health sample": date(data.last_sample),
           Events:
             data.accepted + " accepted · " + (index.indexed ?? 0) + " indexed",
+          "Endpoint log queue": data.endpoint_queue
+            ? data.endpoint_queue.queued +
+              " pending before sync · Prior delivery " +
+              data.endpoint_queue.previous +
+              " · Observed " +
+              date(data.queue_observed)
+            : "No queue report received",
           "Index queue":
             (index.pending ?? 0) +
             " pending · " +
