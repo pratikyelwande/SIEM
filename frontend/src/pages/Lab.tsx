@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { labApi, message, type LabChange } from "@/lib/api";
 
 type Page = Awaited<ReturnType<typeof labApi.list>>;
@@ -135,7 +142,8 @@ function RecordView({
       <p className="font-mono break-all text-xs">{row.request_id}</p>
       <p>
         {completed}/{row.cycles} verified cycles · {failures} failed or
-        unverified · {elapsed}s elapsed · {row.interval_seconds}s interval
+        unverified · {elapsed}s elapsed
+        {row.cycles > 1 && " · " + row.interval_seconds + "s interval"}
       </p>
       <p className={dim}>
         Requested {stamp(row.created)}
@@ -231,16 +239,13 @@ function RecordView({
   );
 }
 
-function AgentLab({ id }: { id: string }) {
+function useLabTests(id: string) {
   const [page, go] = useState(1);
   const [version, refresh] = useState(0);
   const [data, setData] = useState<Page>();
   const [failure, fail] = useState("");
   const [issue, showIssue] = useState("");
   const [busy, setBusy] = useState(false);
-  const [backend, setBackend] = useState<LabChange["backend"]>("simulator");
-  const [cycles, setCycles] = useState(1);
-  const [interval, setIntervalSeconds] = useState(5);
   const [accepted, accept] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
@@ -275,7 +280,22 @@ function AgentLab({ id }: { id: string }) {
     setBusy(true);
     showIssue("");
     try {
-      await action();
+      const row = await action();
+      setData((prior) => {
+        if (!prior) return prior;
+        const present = prior.results.some(
+          (r) => r.request_id === row.request_id,
+        );
+        return {
+          ...prior,
+          count: prior.count + (present ? 0 : 1),
+          results: present
+            ? prior.results.map((r) =>
+                r.request_id === row.request_id ? row : r,
+              )
+            : [row, ...prior.results].slice(0, 25),
+        };
+      });
       accept(false);
     } catch (e) {
       showIssue(message(e));
@@ -289,7 +309,7 @@ function AgentLab({ id }: { id: string }) {
     go(next);
     accept(false);
   }
-  const locked = data?.results.some((r) =>
+  const locked = data?.results.find((r) =>
     [
       "requested",
       "approved",
@@ -298,6 +318,137 @@ function AgentLab({ id }: { id: string }) {
       "restore_required",
     ].includes(r.status),
   );
+  return {
+    page,
+    move,
+    data,
+    refresh,
+    failure,
+    issue,
+    accepted,
+    accept,
+    busy,
+    save,
+    locked,
+  };
+}
+
+function SingleTest({ id }: { id: string }) {
+  const { data, failure, issue, locked, busy, save, accept, accepted } =
+    useLabTests(id);
+  const [selected, select] = useState("");
+  const current =
+    locked ?? data?.results.find((r) => r.request_id === selected);
+  const activeId = locked?.request_id;
+  useEffect(() => {
+    // Follow a pending request through restoration even after reopening the dialog.
+    if (activeId) select(activeId);
+  }, [activeId]);
+
+  if (failure) return <p role="alert">{failure}</p>;
+  if (!data) return <p role="status">Loading agent…</p>;
+  if (!data.admin) return <p>Administrator access required.</p>;
+
+  return (
+    <div className="min-w-0 space-y-4 text-sm">
+      <p className="break-all">{data.name} · siemlab0 · In memory</p>
+      {issue && <p role="alert">{issue}</p>}
+      {current && (
+        <RecordView
+          key={current.request_id}
+          row={current}
+          admin={data.admin}
+          busy={busy}
+          cancel={() => {
+            select(current.request_id);
+            void save(() => labApi.cancel(id, current.request_id));
+          }}
+        />
+      )}
+      {!data.active ? (
+        <p>Agent credential revoked. Tests disabled.</p>
+      ) : (
+        !locked && (
+          <>
+            <div className="grid sm:grid-cols-2 gap-3 rounded-lg border p-3">
+              <Reading title="Original" value={data.original} />
+              <Reading title="Proposed" value={data.proposed} />
+            </div>
+            <label className="flex gap-2 items-start">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={accepted}
+                onChange={(e) => accept(e.target.checked)}
+              />
+              I have permission to run this isolated simulation.
+            </label>
+            <Button
+              type="button"
+              disabled={!accepted || busy || !data.original || !data.proposed}
+              onClick={() => {
+                const request_id = crypto.randomUUID();
+                select(request_id);
+                void save(() =>
+                  labApi.propose(id, {
+                    request_id,
+                    backend: "simulator",
+                    cycles: 1,
+                    interval_seconds: 5,
+                    acknowledge: true,
+                  }),
+                );
+              }}
+            >
+              Request one simulation
+            </Button>
+            {(!data.original || !data.proposed) && (
+              <p>Simulation profile unavailable.</p>
+            )}
+          </>
+        )
+      )}
+      <Link className={link + " block"} to={"/agents/" + id + "/lab"}>
+        All tests and history
+      </Link>
+    </div>
+  );
+}
+
+export function SimulateNow({ id }: { id: string }) {
+  return (
+    <Dialog>
+      <DialogTrigger className="ui-btn-accent">Simulate MAC now</DialogTrigger>
+      <DialogContent className="max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-xl overflow-y-auto rounded-lg p-4 sm:p-6">
+        <DialogTitle className="pr-7">One-time MAC simulation</DialogTitle>
+        <DialogDescription>
+          Confirm locally within 15 minutes to test a temporary MAC and LAN IP
+          once, then verify rollback. No schedule is created. Your network
+          settings stay unchanged.
+        </DialogDescription>
+        <SingleTest id={id} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function AgentLab({ id }: { id: string }) {
+  const {
+    page,
+    move,
+    data,
+    refresh,
+    failure,
+    issue,
+    accepted,
+    accept,
+    busy,
+    save,
+    locked,
+  } = useLabTests(id);
+  const [backend, setBackend] = useState<LabChange["backend"]>("simulator");
+  const [cycles, setCycles] = useState(1);
+  const [interval, setIntervalSeconds] = useState(5);
   return (
     <div className="space-y-5 text-sm">
       <header className="flex gap-3 items-center flex-wrap">

@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import "./host.css";
+import { SimulateNow } from "./Lab";
 import { Link } from "react-router-dom";
 import {
   networkApi,
@@ -288,16 +289,11 @@ export default function Identity({
                       <FlaskConical size={16} aria-hidden /> Simulation
                     </h3>
                     <p>
-                      Test a MAC and LAN IP change on a temporary profile with
-                      verified rollback.
+                      Try one temporary MAC and LAN IP change in memory. Your
+                      real interface stays unchanged.
                     </p>
                     <div>
-                      <Link
-                        className="ui-btn-accent"
-                        to={"/agents/" + item.agent_id + "/lab"}
-                      >
-                        Open simulator
-                      </Link>
+                      <SimulateNow key={item.agent_id} id={item.agent_id} />
                       <Link
                         className={link + " inline-flex items-center gap-1"}
                         to={plan(item, "simulation")}
