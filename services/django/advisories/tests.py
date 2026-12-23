@@ -224,6 +224,7 @@ class PreparationTests(Setup, TransactionTestCase):
         self.feedback(self.incident("fixture"), "confirmed")
         self.incident()
         self.feedback(self.incident(), "uncertain")
+        self.feedback(self.incident(), "expected")
         row = self.incident()
         self.feedback(row, "confirmed")
         self.feedback(row, "false_positive")
@@ -240,6 +241,7 @@ class PreparationTests(Setup, TransactionTestCase):
                 fixture=1,
                 unreviewed=1,
                 uncertain=1,
+                expected=1,
                 conflict=1,
                 stale_review=1,
                 confirmed=1,

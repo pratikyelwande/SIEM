@@ -1,3 +1,4 @@
+import Evidence from "./Evidence";
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, BookOpen, FileSearch } from "lucide-react";
@@ -35,13 +36,15 @@ function label(item: Pick<IncidentDetail, "source" | "detector">) {
       ? "Network identity rule"
       : item.detector === "transformer"
         ? "BGL Transformer"
-        : "Authentication rule") +
+        : item.detector === "auth_failures"
+          ? "Authentication rule"
+          : item.detector.replace(/_/g, " ")) +
     " · " +
     (item.source === "fixture"
       ? "Fixture"
       : item.source === "linux.network"
         ? "Linux network"
-        : "Linux auth")
+        : item.source)
   );
 }
 function Pager({
@@ -369,6 +372,10 @@ function InvestigationPanel({
       </p>
     );
   if (!item) return <p role="status">Loading evidence…</p>;
+  if (
+    !["auth_failures", "transformer", "identity_change"].includes(item.detector)
+  )
+    return <Evidence key={id + alert} incident={id} alert={alert} />;
   if (item.detector === "identity_change")
     return (
       <p>

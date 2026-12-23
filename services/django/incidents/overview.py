@@ -90,7 +90,11 @@ def overview(request, workspace):
     ]
     active = agents.filter(key_digest__isnull=False).aggregate(
         enrolled=Count("pk"),
-        recent=Count("pk", filter=Q(last_seen__gte=now - timedelta(minutes=3))),
+        recent=Count(
+            "pk",
+            filter=Q(last_seen__gte=now - timedelta(seconds=135))
+            | Q(monitor__interval=300, last_seen__gte=now - timedelta(seconds=615)),
+        ),
         never=Count("pk", filter=Q(last_seen__isnull=True)),
     )
     cases = incidents.exclude(status=Incident.Status.RESOLVED).aggregate(

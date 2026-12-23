@@ -22,9 +22,11 @@ def require(ok):
         raise ValueError("Invalid advisory metadata")
 
 
-def timestamp(value):
+def timestamp(value, *, utc_default=False):
     require(isinstance(value, str) and "T" in value)
     result = datetime.fromisoformat(value)
+    if utc_default and result.tzinfo is None:
+        result = result.replace(tzinfo=UTC)
     require(
         result.tzinfo is not None and result <= timezone.now() + timedelta(minutes=5)
     )
@@ -133,8 +135,83 @@ def base_score(cna):
     return None, ""
 
 
+def extract_nvd_affected(record):
+    items = []
+    for config in record.get("configurations") or []:
+        for node in config.get("nodes") or []:
+            for match in node.get("cpeMatch") or []:
+                if match.get("vulnerable") is not True:
+                    continue
+                criteria = match.get("criteria")
+                if not isinstance(criteria, str) or not criteria.startswith("cpe:"):
+                    continue
+                items.append(
+                    dict(
+                        kind="cpe",
+                        criteria=criteria[:160],
+                        start_inc=match.get("versionStartIncluding"),
+                        start_exc=match.get("versionStartExcluding"),
+                        end_inc=match.get("versionEndIncluding"),
+                        end_exc=match.get("versionEndExcluding"),
+                    )
+                )
+                if len(items) >= 32:
+                    return items
+    return items
+
+
+def extract_osv_affected(data):
+    items = []
+    for entry in data.get("affected") or []:
+        pkg = entry.get("package") or {}
+        name = pkg.get("name")
+        if not isinstance(name, str) or not name:
+            continue
+        versions = [
+            v[:64]
+            for v in (entry.get("versions") or [])
+            if isinstance(v, str) and len(v) <= 64
+        ][:64]
+        ranges = []
+        for rng in entry.get("ranges") or []:
+            if rng.get("type") not in ("SEMVER", "ECOSYSTEM"):
+                continue
+            introduced = fixed = None
+            for ev in rng.get("events") or []:
+                if "introduced" in ev and introduced is None:
+                    introduced = str(ev["introduced"])[:64]
+                if "fixed" in ev and fixed is None:
+                    fixed = str(ev["fixed"])[:64]
+            if introduced is not None or fixed is not None:
+                ranges.append(dict(introduced=introduced, fixed=fixed))
+        items.append(
+            dict(
+                kind="pkg",
+                ecosystem=str(pkg.get("ecosystem", ""))[:48],
+                name=name[:128],
+                versions=versions,
+                ranges=ranges[:8],
+            )
+        )
+        if len(items) >= 32:
+            return items
+    return items
+
+
 def apply_record(source, data):
-    if source == "cve":
+    affected = []
+    if source == "nvd":
+        record = data["cve"]
+        ref = cve_id(record["id"])
+        modified = timestamp(record["lastModified"], utc_default=True)
+        ids = {ref}
+        require(record.get("vulnStatus") != "Rejected")
+        summary = clean(
+            next((v["value"] for v in record["descriptions"] if v["lang"] == "en"), ""),
+            16384,
+        )
+        affected = extract_nvd_affected(record)
+    elif source == "cve":
         meta = data["cveMetadata"]
         ref = cve_id(meta["cveId"])
         modified = timestamp(meta["dateUpdated"])
@@ -171,11 +248,13 @@ def apply_record(source, data):
             if data.get("withdrawn")
             else clean(data.get("summary") or data["details"], 16384)
         )
+        affected = [] if data.get("withdrawn") else extract_osv_affected(data)
     fingerprint = digest(data)
     prior = Citation.objects.filter(source=source, reference=ref)
     if prior.exists():
         previous = prior.first()
         if previous.digest == fingerprint:
+            prior.update(checked=timezone.now())
             return modified
         require(modified > previous.updated)
         prior.delete()
@@ -189,8 +268,10 @@ def apply_record(source, data):
             source=source,
             reference=ref,
             updated=modified,
+            checked=timezone.now(),
             summary=summary,
             digest=fingerprint,
+            affected=affected,
         )
     return modified
 
@@ -199,10 +280,13 @@ def apply_record(source, data):
 def publish(source, data):
     feed, _ = Feed.objects.select_for_update().get_or_create(source=source)
     fingerprint = digest(data)
-    if feed.digest != fingerprint:
+    if feed.digest != fingerprint or source != "kev":
         if source == "kev":
             feed.published = replace_kev(feed, data)
         else:
+            if source == "nvd":
+                data = data["vulnerabilities"]
+                require(isinstance(data, list))
             rows = data if isinstance(data, list) else [data]
             require(0 < len(rows) <= 500)
             latest = max(apply_record(source, row) for row in rows)

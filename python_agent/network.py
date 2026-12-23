@@ -81,7 +81,7 @@ def output(argv, limit=65536):
                 proc.kill()
 
 
-def ipv4_mode(name):
+def profile_modes(name):
     """Read only the active NetworkManager profile method. Never infer from an address."""
     check(re.fullmatch(NAME, name))
     try:
@@ -93,7 +93,7 @@ def ipv4_mode(name):
             [
                 "/usr/bin/nmcli",
                 "-g",
-                "ipv4.method",
+                "ipv4.method,ipv6.method",
                 "connection",
                 "show",
                 "uuid",
@@ -101,11 +101,61 @@ def ipv4_mode(name):
             ],
             64,
         ).strip()
-        return {"manual": "static", "auto": "dhcp", "disabled": "disabled"}.get(
-            method, "unknown"
-        )
+        v4, _, v6 = method.partition("\n")
+        # IPv6 auto can use SLAAC and is insufficient evidence of DHCP.
+        modes = {"manual": "static", "disabled": "disabled"}
+        return {**modes, "auto": "dhcp"}.get(v4, "unknown"), {
+            **modes,
+            "dhcp": "dhcp",
+        }.get(v6, "unknown")
     except (OSError, ValueError, subprocess.TimeoutExpired):
-        return "unknown"
+        return "unknown", "unknown"
+
+
+def ipv4_mode(name):
+    return profile_modes(name)[0]
+
+
+def openvpn_status(profile, lan):
+    """Inspect only a locally selected NetworkManager OpenVPN profile."""
+
+    def read(field):
+        return output(
+            [
+                "/usr/bin/nmcli",
+                "--escape",
+                "no",
+                "-g",
+                field,
+                "connection",
+                "show",
+                "uuid",
+                str(UUID(str(profile))),
+            ],
+            2048,
+        ).strip()
+
+    try:
+        if read("vpn.service-type") != "org.freedesktop.NetworkManager.openvpn":
+            return {"state": "unknown", "addresses": []}
+        state = read("GENERAL.STATE")
+        if state in ("", "--", "deactivated"):
+            return {"state": "disconnected", "addresses": []}
+        if state != "activated":
+            return {"state": "unknown", "addresses": []}
+        lan_ips = {ip_interface(v).ip for v in lan}
+        assigned = []
+        for field in ("IP4.ADDRESS", "IP6.ADDRESS"):
+            for value in read(field).splitlines():
+                if not value or value == "--":
+                    continue
+                address = ip_interface(value)
+                if address.ip not in lan_ips:
+                    assigned.append(str(address))
+        check(len(assigned) <= 16)
+        return {"state": "connected", "addresses": sorted(set(assigned))}
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return {"state": "unknown", "addresses": []}
 
 
 def inventory(name):
@@ -124,7 +174,9 @@ def inventory(name):
         )
 
     addresses = {
-        str(ip_interface(f"{row['local']}/{row['prefixlen']}"))
+        str(ip_interface(f"{row['local']}/{row['prefixlen']}")): row.get(
+            "scope", "unknown"
+        )
         for row in link["addr_info"]
         if row["family"] in ("inet", "inet6")
     }
@@ -134,9 +186,17 @@ def inventory(name):
         for row in query(family, "route", "show", "default")
         if row.get("gateway")
     }
+    v4, v6 = profile_modes(name)
     return dict(
         state=link.get("operstate", "UNKNOWN").lower(),
-        ipv4_mode=ipv4_mode(name),
+        ipv4_mode=v4,
+        ipv6_mode=v6,
+        scopes=[
+            addresses[x]
+            if addresses[x] in ("global", "link", "host", "site", "nowhere")
+            else "unknown"
+            for x in sorted(addresses)
+        ],
         mac=mac("address"),
         permanent_mac=mac("permaddr"),
         addresses=sorted(addresses),
@@ -268,7 +328,7 @@ def request_route(db, directory, name):
     return result
 
 
-def prepare(db, args):
+def prepare(db, args, *, observation_id=None):
     if args.fixture:
         data = read_json(args.fixture)
         check(
@@ -279,6 +339,10 @@ def prepare(db, args):
     else:
         name = args.interface
         identity = inventory(name)
+        if getattr(args, "openvpn_profile", None):
+            identity["vpn"] = openvpn_status(
+                args.openvpn_profile, identity["addresses"]
+            )
         extras = dict(capture=None, route=None)
         if args.lab_export:
             extras = approved_export(args.state, name, args.lab_export)
@@ -291,7 +355,7 @@ def prepare(db, args):
             name=name,
             identity=identity,
             source="linux.network",
-            observation_id=str(uuid4()),
+            observation_id=str(observation_id or uuid4()),
             observed=now().isoformat(),
             **extras,
         )
@@ -338,6 +402,11 @@ def main():
         action="store_true",
         help="Consent to HTTPS queries to api.ipify.org and api6.ipify.org",
     )
+    parser.add_argument(
+        "--openvpn-profile",
+        type=UUID,
+        help="Read-only status of this approved NetworkManager OpenVPN UUID",
+    )
     lab = parser.add_mutually_exclusive_group()
     lab.add_argument(
         "--lab-route",
@@ -350,7 +419,9 @@ def main():
         help="Fresh metadata from an approved local collector",
     )
     args = parser.parse_args()
-    if not args.interface and (args.public_egress or args.lab_export or args.lab_route):
+    if not args.interface and (
+        args.openvpn_profile or args.public_egress or args.lab_export or args.lab_route
+    ):
         parser.error("Live options require --interface")
     os.umask(0o077)
     db = open_state(args.state)

@@ -1,99 +1,123 @@
-# Phase 0 audit · 18 December 2026
+# Phase 0 audit - 23 December 2026
 
-**Ready for review.** Only this report was added. No runtime, dependency manifest, migration or deployment changes. No Phase 1 authorization assumed.
+**Stopped at Phase 0.** No runtime implementation, branch change, merge, migration, model training, live scan or live network configuration was performed.
 
-## Source and scope
+## Repository state
 
-Fresh single-branch checkout of pratikyelwande/SIEM, ai-siem-v3-expanded at `1a79c144b08b0bbcffd03d398c57b5a90b9ddac3`, initially clean and matching origin. No prior checkout in this workspace. Unpublished work on other machines is outside this audit. Read root AGENTS.md (only tracked instructions of that name), SIEM_DEVELOPMENT_PLAN.md and CODEX_FIRST_TASK.md in full.
+The requested checkout is `/home/pratik/Downloads/SIEM-network-ops`, but its `.git` file points to `/home/pratik/Downloads/SIEM/.git/worktrees/SIEM-network-ops`. That worktree registration and directory no longer exist, so normal Git commands report this checkout as not being a registered repository.
 
-Fetched history to depth 25 for comparison only. HEAD follows 0e75d9d and main 31a525e. Pratik 754fe80 is five commits ahead and one behind main, five ahead and three behind expanded. Despite divergence, **both tip trees differ from expanded only by the three added planning documents**. No source reconciliation indicated. Neither comparison branch was checked out or set up.
+The parent repository at `/home/pratik/Downloads/SIEM` has:
+
+- target branch: `ai-siem-v3-expanded`
+- target commit: `063846bdbe7327ac1a51a97c1cf9e3d9a03244bd`
+- remote target at the same commit
+- `main` at `e2b3c83` and containing 46 commits beyond `ai-siem-v3-expanded`
+- `Pratik` remote at `754fe80`
+
+The requested directory was compared directly to target commit `063846b` using `--git-dir` and `--work-tree`. It has extensive existing modifications and untracked files relative to the target branch, including source, migrations, frontend pages, scripts and reports. It is not a clean baseline. The worktree metadata blocker prevents verification of the exact current branch and a normal status, but the parent repository confirms the target branch is available and no source changes were made during this audit.
+
+No merge, branch switch or worktree repair was attempted because the existing uncommitted work could be user work and rewriting worktree metadata could be destructive.
+
+## Environment
+
+- Linux Mint 22.3 Zena, kernel `7.0.0-56-generic`
+- CPU: 4 visible logical processors
+- Memory: 15 GiB RAM, 2 GiB swap
+- Disk: `/dev/sdb2` 228 GiB, 38% used
+- Python: 3.12.3
+- Node: 26.13.0
+- npm: 11.20.0
+- Java: 25.0.5.1 Temurin
+- Go: not installed
+- PostgreSQL client: `pg_isready` available
+- Loopback PostgreSQL at `127.0.0.1:5432`: accepting connections
+- OpenSearch listeners on 9200/19200: none detected
+- native OpenSearch binary: not detected
+
+No database schema, account or application data was inspected. PostgreSQL readiness alone does not establish database credentials or migrations.
+
+## Reuse inventory
+
+| Area | Verified state | Phase 0 decision |
+|---|---|---|
+| React/TypeScript/Vite | Existing modern UI, routes, Redux state, Tailwind and Radix components are present. Frontend tests, typecheck and build run successfully. | Retain reusable UI, layouts and typed test patterns. |
+| Auth UI | Login and signup forms now use the API wrapper; tests cover cookie-session/CSRF behavior. | Retain presentation, replace or verify contracts against Django rather than legacy Spring endpoints. |
+| Operational pages | Overview, events, alerts, analyst, health, lab and network pages contain mixed live API calls, fixture labels and operator workflows. Some legacy network/configuration pages and components still contain mock or simulated behavior. | Reuse only scoped presentation and mark unsupported operations disabled or fixture-only. |
+| Legacy Spring backend | `backend/pom.xml` uses Spring Boot, MongoDB, JWT and Java 21. Source and Docker configuration are legacy. | Preserve as behavioral/history reference; do not run or migrate automatically. |
+| Legacy Go agent | `agent/` contains a Go implementation and persistent identity concept. | Preserve as reference; implement a Python agent in a later phase. |
+| Docker | Compose starts MongoDB, Spring, a placeholder Python worker and OpenSearch. | Preserve as historical deployment reference only; native Linux services are the future default. |
+| Django/DRF | A substantial Django implementation already exists in the dirty checkout under `services/django/`, including auth, agents, events, incidents and other later-phase features. | Audit and reconcile in later phase tasks only; do not treat the dirty implementation as the clean Phase 0 baseline or as Phase 1 approval. |
+| Python agent | Standalone Python agent modules and fixture replay exist in the dirty checkout. | Preserve; implementation scope is Phase 2 and not changed in Phase 0. |
+| ML | Python ML modules, configs and tests exist, including later baseline/deep-learning/RAG work. | Preserve; do not retrain or promote models in Phase 0. |
+
+## Mocked or partial behavior
+
+- Legacy `LogAnalyzer.tsx` supplies static/mock log text.
+- Legacy port scanner and scan results contain simulated completion/results.
+- Legacy scan scheduling persists browser-local schedules.
+- Legacy network settings/configuration panels include simulated interfaces or change outcomes.
+- The root README and startup scripts still describe obsolete Express/Node and absolute-path launch behavior.
+- The Docker Compose configuration contains legacy credentials and default passwords. They must not be reused or copied into implementation configuration.
+
+The current frontend tests explicitly distinguish empty catalogs, outages and fixture data. That separation should be preserved in later UI work.
+
+## Checks performed
+
+Commands run from the repository root unless noted:
 
 ```sh
-git status -sb
-git rev-parse HEAD
-git log -4 --oneline
-git rev-parse origin/main origin/Pratik
-git rev-list --left-right --count origin/main...origin/Pratik
-git rev-list --left-right --count origin/Pratik...HEAD
-git diff --name-status origin/main HEAD
-git diff --stat origin/Pratik HEAD
+git ... status/log/branch/worktree comparisons
+pg_isready -h 127.0.0.1 -p 5432
+ss -ltn
+python3 --version
+node --version
+npm --version
+java -version
+go version
 ```
 
-## Reuse and current behavior
-
-Static findings only. No authenticated session, service, live telemetry, packet capture, scan, configuration change or training was attempted.
-
-| Area | Evidence and decision |
-|---|---|
-| React | Keep frontend/src/components/ui (49 tracked files), components/layouts, styling, Vite/Tailwind and form controls. Routes live in components/routes. Review keyboard navigation and contrast separately. |
-| Auth | components/auth/LoginForm.tsx:59–60 stores token and dispatches response.user. Spring AuthController returns only token and type. App.tsx:33–35 dispatches the bare /api/me response (email and authorities as roles). store/slices/authSlice.ts expects {user, token} and reads auth_token. lib/api.ts sends token and clears only that key on 401. Login can fail after receiving a valid token and reload/logout can leave inconsistent state. Reuse forms after replacing this contract. VITE_API_BASE_URL is mandatory at module load. Auth.tsx also references VITE_BACKEND_URL absent from the example. |
-| Operational screens | pages/Index.tsx has static overview content. pages/LogAnalyzer.tsx:21 supplies mock logs. PortScanner.tsx:36 and components/port-scanner/ScanResults.tsx simulate completion and results. scan-scheduler/ScheduleForm.tsx:172–184 persists browser schedules. network-config/NetworkConfigPanel.tsx:67 and dashboard/NetworkSettings.tsx simulate interfaces and changes. Reuse filters, tables and layouts only. Disable simulated actions or isolate as clearly marked fixtures before operational use. |
-| backend/ | Spring Boot 4, MongoDB, BCrypt signup, JWT login and /api/me are behavioral references. GoAgentLauncher reads registration and heartbeat from child stdout. AgentService.java:57 uses findAll, so one pulse refreshes unrelated agents. No authenticated per-agent HTTP heartbeat here. Preserve Java and its context test inactive. |
-| agent/ | Go identity.go persists a UUID with mode 0600. Keep the stable identity concept and IPv4/MAC inventory semantics. main.go emits JSON and an unscoped heartbeat. Addresses and UUID alone cannot authenticate a sender. |
-| docker/ | Preserve Compose and Mongo setup as history. opensearch/logs_template.json offers keyword IDs and text search but lacks workspace, agent, version and separate observation/ingestion times. Zero replicas. ilm_policy.json expresses 90-day Elasticsearch ILM intent. Verify retention requirements and native OpenSearch ISM separately before use. python-worker/app/main.py only prints a placeholder. No implemented Python detection, training or RAG pipeline found. |
-| Operations | README.md and Start_servers.cmd still assume Node backend tooling. Start_servers.sh includes absolute paths and Express assumptions. Avoid these launchers. backend/src/main/resources/application.properties contains literal Mongo password and JWT secret settings. Treat as potentially exposed, verify privately and rotate any real values. Use ignored local configuration, placeholders and redacted logs. No credential validation or history-wide secret scan performed. |
-
-## Environment and checks
-
-Debian 13, Linux 6.18.64 x86_64, Python 3.12.14, Node v24.22.3, npm 11.19.1. Three visible processors with two CPU equivalents of quota, 9.7 GiB visible RAM capped at 8 GiB, no swap, 7.5 GiB free initially. These are cloud limits. Recheck laptop resources before sizing services. No native binaries found on PATH, standard installation directories absent and no local TCP listeners on 5432 or 9200. No service readiness inferred beyond these checks.
+Frontend commands run from `frontend/`:
 
 ```sh
-uname -srmo
-head -1 /etc/os-release
-python3 -V
-node -v
-npm -v
-nproc
-free -h
-df -h .
-cat /sys/fs/cgroup/{cpu.max,memory.max}
-which psql postgres pg_isready opensearch
-ls /usr/{lib/postgresql,share/opensearch}
-ss -ltn | grep -E ':5432 |:9200 '
-python3 -c 'import json,glob; [json.load(open(p)) for p in glob.glob("docker/opensearch/*.json")]'
-```
-
-Both JSON files parsed. OpenSearch compatibility remains untested. No Django project for migration checks. No frontend test script or test suite found. Legacy service-dependent tests deliberately skipped.
-
-### Frontend baseline from frontend/
-
-```sh
-npm ci --ignore-scripts --no-audit --no-fund --fetch-retries=1
-npm ci --legacy-peer-deps --ignore-scripts --no-audit --no-fund --fetch-retries=1
-npx --yes npm@10.9.2 ci --ignore-scripts --no-audit --no-fund --fetch-retries=1
-```
-
-Both npm 11 attempts failed with EUSAGE. Locked caniuse-lite@1.0.30001669 did not satisfy 1.0.30001835. Preserve the lockfile until a reviewed toolchain decision.
-
-npm 10 failed identically. The underlying mismatch is independent of npm version. package.json:44 directly requests ^1.0.30001715, missing from the lock root and newer than the locked transitive copy. Diagnostic `npx --yes npm@8.3.0 ci --ignore-scripts --no-audit --no-fund --fetch-retries=1` attempted resolution but failed with E502 fetching caniuse-lite-1.0.30001835.tgz. After `npm cache add caniuse-lite@1.0.30001669 --fetch-retries=0`, `npm ci --offline --ignore-scripts --no-audit --no-fund` still reported EUSAGE. No partial dependency tree remained in the checkout.
-
-### Isolated diagnostic, separate from the unmodified baseline
-
-To test the source against the committed lock, omit the unmatched direct dependency only in a temporary export. No repository manifest or lock changes. Reproduce from repository root in Bash.
-
-```sh
-scratch=$(mktemp -d)
-git archive HEAD frontend | tar -x -C "$scratch"
-cd "$scratch/frontend"
-node -e 'let p=require("./package.json"); delete p.dependencies["caniuse-lite"];require("fs").writeFileSync("package.json",JSON.stringify(p))'
-npm ci --ignore-scripts --no-audit --no-fund --fetch-retries=2 --maxsockets=5
-npm run build
-./node_modules/.bin/tsc -b --pretty false
+npm test
+npm run typecheck
 npm run lint
+npm run build
 ```
 
-- Export install passed (414 packages). Vite 5.4.10 build passed in 58.74 s with stale browser data and a 1,237.41 kB minified JS chunk warning.
-- TypeScript project build exited 0. This cannot validate the runtime API response shape.
-- ESLint exited 1 with 10 errors (7 explicit any, 2 empty object types, 1 require import) and 8 warnings.
-- Unmodified checkout build, typecheck and lint remain blocked at install. First review whether the direct browser-data dependency is needed (no matches in frontend/src), reconcile manifest and lock in a separate approved change, then rerun clean CI and resolve lint.
+Results:
 
-## Draft decision and next approval gate
+- `npm test`: 22 tests passed, 0 failed.
+- `npm run typecheck`: passed.
+- `npm run lint`: passed with 8 warnings and 0 errors. The warnings cover hook dependency lists and fast-refresh export patterns.
+- `npm run build`: passed; Vite built 1834 modules in 24.12 seconds. The build warns that browser data is 26 months stale and includes a large main bundle.
 
-Keep native Linux, CPU-first execution. Django/DRF is the sole public API and enforces workspace membership and object permissions. PostgreSQL owns users, memberships, registry and audit state. Prefer same-origin HttpOnly session cookies with CSRF over persistent browser bearer tokens to remove competing token stores. Use a Vite proxy in development. Keep agent credentials separate. Defer native OpenSearch (loopback, authenticated, resource-limited, verified mapping and ISM) to ingestion and private FastAPI to model serving. Run services on demand. No Mongo dual writes or automatic imports.
+The four initial npm commands were first incorrectly run at repository root and exited `ENOENT`; they were rerun in `frontend/` and are not source failures.
 
-**Proposed Phase 1 only after approval**
+No frontend dependency installation or lockfile update was performed. No Django migration check, Django test, live replay, service startup, Docker startup or legacy Maven/Go build was performed.
 
-1. Establish a pinned Python virtual environment and local PostgreSQL with a dedicated least-privilege application role and isolated test database. Define custom user before initial migrations, workspace membership, admin/analyst roles and workspace-scoped agent UUID registry. Check migrations against a fresh disposable database. Document native setup and rollback.
-2. Draft OpenAPI and contract tests first. Under /api/v1/ use trailing slashes. GET auth/csrf/ supplies a CSRF token. POST auth/signup/ accepts email, password and name, returns 201 without granting privileged membership. POST auth/login/ returns 200 with {user: {id, email, name, memberships}} and sets session. GET auth/me/ returns the same envelope or 401. POST auth/logout/ invalidates session and returns 204. Require CSRF on unsafe browser calls. Use 400 for validation and 403 for denied roles or CSRF. Never return password or credential material.
-3. GET agents/ lists only authorized records. Admin-only POST agents/register/ creates a scoped registry entry with a stable ID. GET agents/{id}/ returns 404 outside scope. Test anonymous, analyst, admin and cross-workspace access. Defer endpoint transport and heartbeat to Phase 2.
-4. Integrate React forms and route guards against the tested schema. Verify reload, loading, expired session, denied access, error recovery and logout. Require repeatable frontend checks, Django checks, migration drift checks and auth/registry integration tests. Review outcomes before any further phase.
+## Technical debt and blockers
+
+1. Broken linked-worktree metadata blocks normal Git status and exact checkout identity.
+2. The current directory contains extensive existing user or uncommitted changes relative to the target branch; it must not be overwritten or cleaned.
+3. PostgreSQL is reachable, but database role, database, credentials and migrations were not inspected.
+4. OpenSearch is not running or listening on the checked ports.
+5. Go is not installed; it is not required by the expanded native architecture.
+6. Legacy README/setup paths and Docker/Express behavior conflict with the native Linux plan.
+7. Legacy credentials/default passwords exist in historical configuration and must be rotated or removed, but no secret values were copied or exposed.
+8. The existing implementation appears to contain work beyond the 18 December Phase 0 baseline. A later reconciliation task needs to map it to the phase gates without assuming its correctness.
+
+## Phase 1 proposal - awaiting authorization
+
+Implement only after the worktree issue is resolved or ownership of the dirty state is confirmed:
+
+1. Establish Django 5.2/DRF foundation and a pinned Python environment.
+2. Add a custom Django user and database migrations before any application-specific migration.
+3. Add workspace membership, admin/analyst roles and scoped agent registry.
+4. Add PostgreSQL-native setup, migration checks and disposable test database guidance.
+5. Implement a Django-only session-cookie auth contract with CSRF.
+6. Add contract and object-level authorization tests for signup, login, logout, me and agent registry.
+7. Integrate React auth and route guards after the API contract is verified.
+8. Leave event ingestion, ML, FastAPI, RAG, network diagnostics and configuration features to later gates.
+
+Phase 1 must include rollback, test commands and a separate review before implementation.

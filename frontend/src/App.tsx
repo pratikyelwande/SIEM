@@ -12,8 +12,12 @@ const Overview = lazy(() => import("./pages/Overview"));
 const Settings = lazy(() => import("./pages/Settings"));
 const Models = lazy(() => import("./pages/Models"));
 const Lab = lazy(() => import("./pages/Lab"));
+const HostNetwork = lazy(() => import("./pages/HostNetwork"));
+const Assessment = lazy(() => import("./pages/Assessment"));
+const UnifiedFindings = lazy(() => import("./pages/UnifiedFindings"));
 const HostHealth = lazy(() => import("./pages/HostHealth"));
 const Agents = lazy(() => import("./pages/Agents"));
+const NetworkAnalyst = lazy(() => import("./pages/NetworkAnalyst"));
 const Analyst = lazy(() => import("./pages/Analyst"));
 const Review = lazy(() => import("./pages/Review"));
 const Events = lazy(() => import("./pages/Events"));
@@ -69,11 +73,18 @@ export default function App() {
             <Route path="/settings" element={<Settings />} />
             <Route path="/agents/:id/lab" element={<Lab />} />
             <Route path="/agents/:id/health" element={<HostHealth />} />
+            <Route path="/host" element={<HostNetwork />} />
+            <Route path="/assessment" element={<Assessment />} />
             <Route path="/agents" element={<Agents />} />
             <Route path="/events" element={<Events />} />
             <Route path="/network" element={<Network />} />
             <Route path="/advisories" element={<Advisories />} />
+            <Route
+              path="/analyst/network/:workspace/:kind/:id"
+              element={<NetworkAnalyst />}
+            />
             <Route path="/analyst/:id?" element={<Analyst />} />
+            <Route path="/findings" element={<UnifiedFindings />} />
             <Route path="/alerts/:id?" element={<Review screen="alerts" />} />
             <Route
               path="/incidents/:id?"

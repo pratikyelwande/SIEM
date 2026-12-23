@@ -248,6 +248,7 @@ class IncidentTests(TestCase):
         self.act("release", 403)
         self.act("resolve", 403)
         self.act("feedback", decision="uncertain", note="Review")
+        self.act("feedback", decision="expected", note="Planned maintenance")
         self.client.force_login(self.member("admin", "admin"))
         self.act("resolve")
         self.act("reopen")
@@ -260,7 +261,7 @@ class IncidentTests(TestCase):
         self.assertEqual(data["status"], "open")
         self.assertIsNone(data["owner"])
         self.assertEqual(data["timeline"]["results"][0]["action"], "reopened")
-        self.assertEqual(Activity.objects.filter(action="feedback").count(), 2)
+        self.assertEqual(Activity.objects.filter(action="feedback").count(), 3)
         self.assertEqual(
             Audit.objects.filter(actor=self.user, action="incident.feedback").count(), 1
         )

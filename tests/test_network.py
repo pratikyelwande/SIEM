@@ -57,6 +57,18 @@ class NetworkAgentTests(unittest.TestCase):
 
     @patch("python_agent.network.output")
     def test_only_known_active_profile_methods(self, run):
+        from python_agent.network import profile_modes
+
+        for method, expected in (
+            ("auto", "unknown"),
+            ("manual", "static"),
+            ("dhcp", "dhcp"),
+        ):
+            run.side_effect = [
+                "46de11df-8c4a-4fdc-9ada-018716186235",
+                "auto\n" + method,
+            ]
+            self.assertEqual(profile_modes("lab0"), ("dhcp", expected))
         for method, expected in (
             ("auto", "dhcp"),
             ("manual", "static"),
@@ -223,3 +235,29 @@ class NetworkAgentTests(unittest.TestCase):
         result = request_route(self.db, self.path, "lab0")
         self.assertEqual(result["status"], "unavailable")
         self.assertEqual(result["hops"], [])
+
+    @patch("python_agent.network.output")
+    def test_approved_openvpn_only_and_no_lan_addresses(self, run):
+        from uuid import uuid4
+
+        from python_agent.network import openvpn_status
+
+        profile = uuid4()
+        run.side_effect = [
+            "org.freedesktop.NetworkManager.openvpn",
+            "activated",
+            "10.1.0.3/24\n10.9.0.2/32",
+            "",
+        ]
+        self.assertEqual(
+            openvpn_status(profile, ["10.1.0.3/24"]),
+            {"state": "connected", "addresses": ["10.9.0.2/32"]},
+        )
+        for call in run.call_args_list:
+            args = call.args[0]
+            self.assertEqual(args[-4:], ["connection", "show", "uuid", str(profile)])
+            self.assertNotIn("--show-secrets", args)
+        run.side_effect = ["org.freedesktop.NetworkManager.openvpn", ""]
+        self.assertEqual(openvpn_status(profile, [])["state"], "disconnected")
+        run.side_effect = ["unrecognized"]
+        self.assertEqual(openvpn_status(profile, [])["state"], "unknown")

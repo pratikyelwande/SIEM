@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import random
 import re
 import sqlite3
 import subprocess
@@ -12,10 +13,47 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from .collector import collect, get, open_state, put
+from .collector import CAPACITY, collect, get, open_state, put
 from .network import inventory, output, read_json
 from .network_schema import NAME, addresses, check, fields, number, timestamp
 from .transport import Client, sync
+
+HEALTH_CAPACITY = 200
+HEALTH_BATCH = 8
+MAX_BACKOFF = 900
+
+
+def ensure_queue(db):
+    """Bounded FIFO buffer for offline health samples; migrates legacy single key."""
+    with db:
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS health_pending (id TEXT PRIMARY KEY, body TEXT NOT NULL)"
+        )
+        legacy = get(db, "health.pending")
+        if legacy:
+            try:
+                key = str(json.loads(legacy)["id"])
+            except (ValueError, KeyError, TypeError):
+                key = str(uuid4())
+            db.execute(
+                "INSERT OR IGNORE INTO health_pending VALUES (?, ?)", (key, legacy)
+            )
+            db.execute("DELETE FROM settings WHERE key='health.pending'")
+
+
+def queue_depth(db):
+    ensure_queue(db)
+    return db.execute("SELECT COUNT(*) FROM health_pending").fetchone()[0]
+
+
+def backoff_delay(interval, failures, *, jitter=0.0):
+    """Exponential backoff capped at 8x interval or 900s, with bounded jitter."""
+    base = (
+        min(interval * (2 ** min(max(failures - 1, 0), 3)), MAX_BACKOFF)
+        if failures > 0
+        else interval
+    )
+    return round(base * (1.0 + max(0.0, min(jitter, 0.15))), 2)
 
 
 def validate_router(report, name, observed):
@@ -38,9 +76,15 @@ def validate_router(report, name, observed):
 
 
 def validate(doc):
+    delivery = isinstance(doc, dict) and "delivery" in doc
+    if delivery:
+        fields(doc["delivery"], "queued previous")
+        number(doc["delivery"]["queued"], 0, CAPACITY)
+        check(doc["delivery"]["previous"] in ("unknown", "failed", "acknowledged"))
     fields(
         doc,
-        "id observed cpu memory disk memory_bytes processes running connections interface link gateways signal_dbm rx_bytes tx_bytes connectivity latency_ms router",
+        "id observed cpu memory disk memory_bytes processes running connections interface link gateways signal_dbm rx_bytes tx_bytes connectivity latency_ms router"
+        + (" delivery" if delivery else ""),
     )
     check(isinstance(doc["id"], str) and str(UUID(doc["id"])) == doc["id"])
     observed = timestamp(doc["observed"])
@@ -159,21 +203,78 @@ def sample(name, consent=False, export=None):
     return doc
 
 
-def send(db, client, generate):
+def enqueue_sample(db, generate):
+    ensure_queue(db)
     with db:
         db.execute("BEGIN IMMEDIATE")
-        body = get(db, "health.pending")
-        if not body:
-            body = json.dumps(generate())
-            put(db, "health.pending", body)
+        count = db.execute("SELECT COUNT(*) FROM health_pending").fetchone()[0]
+        if count >= HEALTH_CAPACITY:
+            return False
+        doc = generate()
+        body = json.dumps(doc)
+        db.execute(
+            "INSERT OR IGNORE INTO health_pending VALUES (?, ?)",
+            (str(doc["id"]), body),
+        )
+    return True
+
+
+def send(db, client, generate=None):
+    ensure_queue(db)
+    if (
+        generate is not None
+        and not db.execute("SELECT 1 FROM health_pending LIMIT 1").fetchone()
+    ):
+        enqueue_sample(db, generate)
+    row = db.execute(
+        "SELECT id, body FROM health_pending ORDER BY rowid LIMIT 1"
+    ).fetchone()
+    if not row:
+        return 60
+    sample_id, body = row
     doc = json.loads(body)
     validate(doc)
     result = client.post(f"agents/{get(db, 'id')}/health/samples/", doc)
     check(isinstance(result, dict) and result.get("id") == doc["id"])
+    interval = result.get("interval", 60)
+    check(type(interval) is int and interval in (60, 300))
     with db:
-        db.execute(
-            "DELETE FROM settings WHERE key='health.pending' AND value=?", (body,)
+        db.execute("DELETE FROM health_pending WHERE id=?", (sample_id,))
+    return interval
+
+
+def transfer(db, client, measure, *, buffer_new=False):
+    ensure_queue(db)
+
+    def generate():
+        return dict(
+            measure(),
+            delivery={
+                "queued": db.execute("SELECT COUNT(*) FROM pending").fetchone()[0],
+                "previous": get(db, "health.delivery") or "unknown",
+            },
         )
+
+    try:
+        # Persist each immutable sample before any network request.
+        if (
+            buffer_new
+            or not db.execute("SELECT 1 FROM health_pending LIMIT 1").fetchone()
+        ):
+            enqueue_sample(db, generate)
+        interval = 60
+        for _ in range(HEALTH_BATCH):
+            if not db.execute("SELECT 1 FROM health_pending LIMIT 1").fetchone():
+                break
+            interval = send(db, client)
+        count = sync(db, client)
+    except (ConnectionError, ValueError):
+        with db:
+            put(db, "health.delivery", "failed")
+        raise
+    with db:
+        put(db, "health.delivery", "acknowledged")
+    return interval, count
 
 
 def main():
@@ -188,7 +289,11 @@ def main():
         action="store_true",
         help="Consent to an HTTPS request to connectivitycheck.gstatic.com per sample",
     )
-    parser.add_argument("--watch", action="store_true", help="Sample every 60 seconds")
+    parser.add_argument(
+        "--watch",
+        action="store_true",
+        help="Sample every 1 or 5 minutes as set for this agent",
+    )
     for option in ("auth", "system", "app"):
         parser.add_argument("--" + option + "-log", type=Path)
     args = parser.parse_args()
@@ -196,6 +301,8 @@ def main():
     db = open_state(args.state)
     check(get(db, "token") and re.fullmatch(NAME, args.interface))
     client = Client(get(db, "origin"), get(db, "token"))
+    interval = 60
+    failures = 0
     while True:
         try:
             for path, source in (
@@ -205,20 +312,22 @@ def main():
             ):
                 if path:
                     collect(db, path, False, source)
-            count = sync(db, client)
-            send(
+            interval, count = transfer(
                 db,
                 client,
                 lambda: sample(args.interface, args.check_internet, args.router_export),
+                buffer_new=True,
             )
+            failures = 0
             print(f"Health acknowledged, {count} log entries acknowledged.", flush=True)
         except ConnectionError:
+            failures += 1
             print("Offline. Retained pending data.", file=sys.stderr)
             if not args.watch:
                 return 1
         if not args.watch:
             return 0
-        time.sleep(60)
+        time.sleep(backoff_delay(interval, failures, jitter=random.uniform(0, 0.15)))
 
 
 if __name__ == "__main__":

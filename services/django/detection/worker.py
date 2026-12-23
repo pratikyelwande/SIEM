@@ -7,7 +7,7 @@ from incidents.correlation import correlate
 from telemetry.models import Delivery
 
 from .models import ScoreJob
-from .queue import TRANSFORMER
+from .queue import IDENTITY, TRANSFORMER
 from .scoring import Unavailable, configured_version, score
 
 MAX_ATTEMPTS = 5
@@ -75,7 +75,9 @@ def deliver():
     except Delivery.DoesNotExist:
         owned.update(state="failed", lease=None, error="Incomplete scoring evidence")
         return False
-    if any(row.state != "indexed" for row in records):
+    # V2 network comparisons use the immutable PostgreSQL snapshot pair.
+    local_rule = job.stream.detector == IDENTITY and job.version == "network-rule-v2"
+    if not local_rule and any(row.state != "indexed" for row in records):
         # Waiting for index acknowledgements is not an inference failure.
         failed = any(row.state == "failed" for row in records)
         owned.update(

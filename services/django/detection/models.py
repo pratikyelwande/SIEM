@@ -81,3 +81,21 @@ class ScoreJob(models.Model):
         if len(by_id) != len(self.event_ids):
             raise Delivery.DoesNotExist("Incomplete scoring evidence")
         return [by_id[key] for key in self.event_ids]
+
+
+class RuleEvidence(models.Model):
+    """Bounded categorical evidence for a local decision."""
+
+    job = models.OneToOneField(
+        ScoreJob, on_delete=models.PROTECT, related_name="context"
+    )
+    finding = models.OneToOneField(
+        "network.ServiceFinding",
+        null=True,
+        on_delete=models.PROTECT,
+        related_name="assessment",
+    )
+    facts = models.JSONField(default=dict)
+    confidence = models.CharField(max_length=12)
+    enrichment = models.CharField(max_length=32, default="insufficient_evidence")
+    advisories = models.JSONField(default=list)

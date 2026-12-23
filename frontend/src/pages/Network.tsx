@@ -1,3 +1,7 @@
+import { runs, get } from "@/lib/visibility";
+import { Pages, Result } from "./NetworkParts";
+import NetworkTabs from "./NetworkTabs";
+import { Egress } from "./Identity";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -5,7 +9,7 @@ import {
   QueryClientProvider,
   useQuery,
 } from "@tanstack/react-query";
-import { ArrowRight, Network as NetworkIcon, RefreshCw } from "lucide-react";
+import { Network as NetworkIcon, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   message,
@@ -72,47 +76,28 @@ function Failure({ error }: { error: unknown }) {
 
 function values(item: Snapshot) {
   function external(key: "ipv4" | "ipv6") {
-    const current = item.public[key],
-      initial = item.first[key],
-      last = item.last[key];
-    return (
-      <>
-        {current.address ??
-          (current.status === "error" ? "Lookup failed" : "Disabled")}
-        {current.checked && (
-          <span className={"block text-xs " + dim}>
-            {date(current.checked)}
-          </span>
-        )}
-        {initial && (
-          <span className={"block text-xs " + dim}>
-            First observed {initial.address} · {date(initial.checked!)}
-          </span>
-        )}
-        {!current.address && last && (
-          <span className={"block text-xs " + dim}>
-            Last observed {last.address} · {date(last.checked!)}
-          </span>
-        )}
-      </>
-    );
+    return <Egress row={item} family={key} />;
   }
   return {
     Observed: date(item.observed),
     Link: item.state,
+    OpenVPN: item.vpn?.state ?? "No approved reading",
+    "Tunnel addresses": item.vpn?.addresses.join(", ") || "Unknown",
     "IPv4 profile": {
       static: "Static",
       dhcp: "Automatic (DHCP)",
       disabled: "Disabled",
       unknown: "Unknown",
     }[item.ipv4_mode],
+    "IPv6 profile": item.ipv6_mode,
     MAC: item.mac ?? "Unknown",
     "Hardware MAC": item.permanent_mac
       ? item.permanent_mac + " · Linux permaddr"
       : "Unknown",
     "Local addresses":
-      item.addresses.map((a) => a.family + " · " + a.value).join(", ") ||
-      "None observed",
+      item.addresses
+        .map((a) => a.family + " · " + a.value + " · " + a.scope)
+        .join(", ") || "None observed",
     "Default gateways": item.gateways.join(", ") || "None observed",
     "Public IPv4": external("ipv4"),
     "Public IPv6": external("ipv6"),
@@ -214,9 +199,6 @@ function Route({ route }: { route: NonNullable<Observation["route"]> }) {
       <ol aria-label="Observed route" className="flex gap-2 flex-wrap">
         {route.hops.map((hop) => (
           <li key={hop.ttl} className="flex items-center min-w-0 gap-2">
-            {hop.ttl > 1 && (
-              <ArrowRight size={15} className={dim} aria-hidden />
-            )}
             <div
               className={
                 "p-3 border rounded-md break-all " +
@@ -228,7 +210,11 @@ function Route({ route }: { route: NonNullable<Observation["route"]> }) {
               <span className={dim}>Hop {hop.ttl}</span>
               <p>{hop.address ?? "Unknown hop"}</p>
               <span className={dim}>
-                {hop.rtt_ms == null ? "RTT unknown" : hop.rtt_ms + " ms"}
+                {!hop.address
+                  ? "No reply"
+                  : hop.rtt_ms == null
+                    ? "RTT unknown"
+                    : hop.rtt_ms + " ms"}
               </span>
             </div>
           </li>
@@ -435,10 +421,19 @@ function History({ item, event }: { item: Interface; event: string }) {
         <div className="space-y-2">
           <h3 className="text-amber-300">
             Identity change ·{" "}
-            {row.change.status === "incomplete"
-              ? "Incomplete evidence"
-              : "Unexplained"}
+            {row.change.windows.length
+              ? "Matches a planned window"
+              : row.change.status === "incomplete"
+                ? "Incomplete evidence"
+                : "Unexplained"}
           </h3>
+          {row.change.windows.map((w) => (
+            <p key={w.id}>
+              {w.kind.toUpperCase()} · {date(w.start)} to {date(w.end)} ·{" "}
+              {w.reason} {w.requested && " · Requested " + w.requested} · Actor
+              unknown
+            </p>
+          ))}
           <p>
             Changed fields · {row.change.fields.join(", ")} · Cause{" "}
             {row.change.cause}
@@ -565,7 +560,69 @@ function Inventory({ refresh }: { refresh: () => void }) {
   );
 }
 
+function Runs({ kind, ws }: { kind: string; ws: number }) {
+  const [page, go] = useState(1);
+  const [params] = useSearchParams();
+  const [selected, select] = useState(params.get("event_id") || "");
+  const { data, error } = useQuery({
+    queryKey: ["runs", kind, ws, page],
+    queryFn: ({ signal }) =>
+      get(ws, "runs/?kind=" + kind + "&page=" + page, runs, signal),
+  });
+  if (!data) return <Result error={error} />;
+  const run =
+    data.results.find((v) => v.reading.event_id === selected) ??
+    data.results[0];
+  if (!run) return <p>No {kind} observations available.</p>;
+  const { reading: r } = run;
+  return (
+    <section className="panel">
+      <h2>{kind === "route" ? "Route hops" : "Flow history"}</h2>
+      <div className="row">
+        <select
+          aria-label="Historical run"
+          value={r.event_id}
+          onChange={(e) => select(e.target.value)}
+        >
+          {data.results.map((v) => (
+            <option key={v.reading.event_id} value={v.reading.event_id}>
+              {date(
+                (kind === "route"
+                  ? v.reading.route?.at
+                  : v.reading.capture?.ended) ?? v.reading.snapshot.observed,
+              )}{" "}
+              · {v.agent} · {v.interface} ·{" "}
+              {v.source === "fixture" ? "Fixture" : "Linux"} ·{" "}
+              {v.reading.event_id.slice(0, 8)}
+            </option>
+          ))}
+        </select>
+        <Link
+          to={
+            "/network?workspace=" +
+            ws +
+            "&interface_id=" +
+            run.id +
+            "&event_id=" +
+            r.event_id
+          }
+        >
+          Source snapshot
+        </Link>
+      </div>
+      <Pages n={page} total={data.count} go={go} />
+      {kind === "route" && r.route && <Route route={r.route} />}
+      {kind === "capture" && r.capture && (
+        <Flows key={r.capture.id} capture={r.capture} />
+      )}
+    </section>
+  );
+}
+
 export default function Network() {
+  const [params] = useSearchParams();
+  const focused =
+    params.get("view") === "planning" && !!params.get("interface_id");
   const [client] = useState(
     () =>
       new QueryClient({
@@ -582,14 +639,21 @@ export default function Network() {
   return (
     <QueryClientProvider client={client}>
       <div className="space-y-6 text-sm">
-        <div className="flex justify-between items-center">
-          <h1 className="text-2xl font-semibold">Network</h1>
-          <Button variant="outline" onClick={reload}>
-            <RefreshCw />
-            Refresh
-          </Button>
-        </div>
-        <Inventory key={revision} refresh={reload} />
+        {!focused && (
+          <div className="flex justify-between items-center">
+            <h1 className="text-2xl font-semibold">Network</h1>
+            <Button variant="outline" onClick={reload}>
+              <RefreshCw />
+              Refresh
+            </Button>
+          </div>
+        )}
+        <NetworkTabs
+          key={revision}
+          runs={(kind, ws) => <Runs key={kind + ws} kind={kind} ws={ws} />}
+        >
+          <Inventory refresh={reload} />
+        </NetworkTabs>
       </div>
     </QueryClientProvider>
   );

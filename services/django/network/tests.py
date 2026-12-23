@@ -67,6 +67,21 @@ class NetworkTests(TestCase):
             format="json",
         )
 
+    def test_first_known_mac_and_unavailable_prior_lookup(self):
+        self.first["identity"].update(
+            mac=None, ipv6=dict(status="unknown", address=None, checked=None)
+        )
+        self.pair()
+        data = self.browser.get(BASE + "interfaces/").json()["results"][0]
+        self.assertIsNone(data["original"]["mac"])
+        self.assertEqual(data["first_mac"], self.change["identity"]["mac"])
+        self.member.role = "analyst"
+        self.member.save()
+        self.assertEqual(
+            self.browser.get(BASE + "interfaces/").json()["results"][0]["first_mac"],
+            "masked",
+        )
+
     def test_profile_observation_backward_compatible(self):
         self.first["identity"]["ipv4_mode"] = "invalid"
         self.assertEqual(self.send(self.first).status_code, 400)
@@ -75,6 +90,21 @@ class NetworkTests(TestCase):
         row = self.browser.get(BASE + "interfaces/").json()["results"][0]
         self.assertEqual(row["original"]["ipv4_mode"], "dhcp")
         self.assertEqual(row["current"]["ipv4_mode"], "unknown")
+
+    def test_scopes_and_identity(self):
+        data = self.first["identity"]
+        data.update(scopes=["external"])
+        self.assertEqual(self.send(self.first).status_code, 400)
+        data.update(scopes=["global"] * len(data["addresses"]), ipv6_mode="static")
+        self.pair()
+        self.assertEqual(NetworkInterface.objects.count(), 1)
+        url = BASE + "interfaces/?workspace_id="
+        self.assertEqual(self.browser.get(url + "9999").json()["count"], 0)
+        item = self.browser.get(url + str(self.agent.workspace_id)).json()["results"][0]
+        self.assertEqual(item["original"]["ipv6_mode"], "static")
+        self.assertEqual(item["original"]["addresses"][0]["scope"], "global")
+        self.assertEqual(item["current"]["addresses"][0]["scope"], "unknown")
+        self.assertEqual(item["agent_id"], str(self.agent.pk))
 
     def pair(self):
         for data in (self.first, self.change):
@@ -224,6 +254,33 @@ class NetworkTests(TestCase):
         )
         search.assert_not_called()
 
+    def test_vpn_transition_reports_before_after_egress_and_masks(self):
+        before = deepcopy(self.first)
+        before["identity"]["vpn"] = {"state": "disconnected", "addresses": []}
+        self.assertEqual(self.send(before).status_code, 202)
+        after = deepcopy(self.change)
+        after.update(capture=None, route=None)
+        after["identity"]["vpn"] = {
+            "state": "connected",
+            "addresses": ["10.8.0.6/24"],
+        }
+        after["identity"]["ipv4"]["address"] = "198.51.100.42"
+        self.assertEqual(self.send(after).status_code, 202)
+        item = self.browser.get(BASE + "interfaces/").json()["results"][0]
+        transition = item["vpn_transition"]
+        self.assertEqual(transition["before_state"], "disconnected")
+        self.assertEqual(transition["after_state"], "connected")
+        self.assertEqual(transition["after_addresses"], ["10.8.0.6/24"])
+        self.assertEqual(transition["before_public"]["ipv4"]["address"], "192.0.2.10")
+        self.assertEqual(transition["after_public"]["ipv4"]["address"], "198.51.100.42")
+        self.member.role = "analyst"
+        self.member.save()
+        masked_item = self.browser.get(BASE + "interfaces/").json()["results"][0]
+        t = masked_item["vpn_transition"]
+        self.assertEqual(t["after_addresses"], ["masked"])
+        self.assertEqual(t["before_public"]["ipv4"]["address"], "masked")
+        self.assertEqual(t["after_public"]["ipv4"]["address"], "masked")
+
     @patch("network.search.call")
     def test_failed_partial_or_tampered_search_and_filters(self, search):
         self.pair()
@@ -246,6 +303,8 @@ class NetworkTests(TestCase):
     @patch("network.search.call")
     def test_retry_index_and_correlate(self, search, index):
         self.pair()
+        # Simulate an outstanding job from before the Phase 12 upgrade.
+        ScoreJob.objects.update(version="network-rule-v1")
         self.assertEqual(score(), "waiting")
         search.side_effect = [
             Unavailable("offline"),

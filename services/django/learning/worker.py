@@ -145,7 +145,13 @@ def prepare(job):
         fresh=sum(r["at"] > policy.cutoff for r in rows),
     )
     DriftReport.objects.update_or_create(run=job, defaults={"report": report})
-    parts = partition(rows, policy.family, policy.frozen, policy.cutoff)
+    parts = partition(
+        rows,
+        policy.family,
+        policy.frozen,
+        policy.cutoff,
+        separate_hosts=source == "local",
+    )
     data = snapshot(policy.workspace_id, source, policy.family, parts)
     key = digest(data)
     if job.snapshot_id and key != job.snapshot_id:

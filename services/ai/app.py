@@ -18,7 +18,13 @@ from ml.artifacts import MODELS, predict, restore, suite
 from ml.common import FEATURE_VERSION, prepare, signature
 
 from .contracts import Flow, Score, ScoreRequest
-from .investigation import Answer, investigate, run_private
+from .investigation import (
+    Answer,
+    NetworkReview,
+    investigate,
+    review_network,
+    run_private,
+)
 from .managed import Triage
 from .managed import predict as triage_predict
 from .retrieval import Embeddings, EmbedRequest, Question, embed
@@ -160,6 +166,10 @@ def create_app():
     @app.post("/v1/investigate")
     async def analyst(payload: Question) -> Answer:
         return await run_private(app, investigate, payload)
+
+    @app.post("/v1/network-review")
+    async def network_review(payload: NetworkReview):
+        return await run_private(app, review_network, payload)
 
     @app.post("/v1/triage")
     async def triage(payload: Triage):

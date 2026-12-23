@@ -3,6 +3,18 @@ info: {title: SIEM application API, version: 1.0.0}
 servers: [{url: /api/v1}]
 security: [{session: []}]
 paths:
+  /agents/host/:
+    get:
+      responses:
+        "200":
+          description: Operator-pinned host visible to the current member or null.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [agent]
+                properties:
+                  agent: {nullable: true, allOf: [{$ref: "#/components/schemas/Agent"}]}
   /auth/csrf/:
     get:
       security: []
@@ -106,6 +118,34 @@ paths:
       security: [{session: [], csrf: []}]
       responses:
         '200': {description: Admin revoked token, returns agent without secret}
+  /agents/{id}/monitor/:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      responses:
+        '200': {description: Scoped policy and pipeline stages, content: {application/json: {schema: {$ref: '#/components/schemas/Monitoring'}}}}
+        '404': {description: Agent unavailable}
+    post:
+      security: [{session: [], csrf: []}]
+      description: Administrator sets future sample policy. Optional maintenance is minutes from now. Zero ends maintenance.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [interval, cpu, memory, duration]
+              properties:
+                interval: {type: integer, enum: [60, 300]}
+                cpu: {type: integer, minimum: 1, maximum: 99}
+                memory: {type: integer, minimum: 1, maximum: 99}
+                duration: {type: integer, minimum: 1, maximum: 60}
+                maintenance: {type: integer, minimum: 0, maximum: 1440}
+      responses:
+        '200': {description: Current configuration, content: {application/json: {schema: {$ref: '#/components/schemas/Monitoring'}}}}
+        '400': {description: Invalid settings}
+        '403': {description: Administrator required}
+        '404': {description: Agent unavailable}
   /agents/{id}/health/samples/:
     parameters: [{$ref: '#/components/parameters/Id'}]
     post:
@@ -191,7 +231,7 @@ paths:
         - {name: since, in: query, schema: {type: string, format: date-time}}
         - {name: until, in: query, schema: {type: string, format: date-time}}
         - {name: agent_id, in: query, schema: {type: string, format: uuid}}
-        - {name: source, in: query, schema: {type: string, enum: [fixture, linux.auth, linux.network, linux.system, linux.app]}}
+        - {name: source, in: query, schema: {type: string, enum: [fixture, linux.auth, linux.network, linux.system, linux.app, linux.health, inventory]}}
         - {name: severity, in: query, schema: {type: string, enum: [info, warning, error, critical]}}
       responses:
         '200':
@@ -219,6 +259,24 @@ paths:
                             ingested_at_utc: {type: string, format: date-time}
         '404': {description: Agent hidden or absent}
         '503': {description: Search unavailable or incomplete}
+  /findings/:
+    get:
+      description: Workspace-scoped unified finding projection merging RuleEvidence and unlinked ServiceFindings, separating unexpected exposure from vulnerability match.
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {name: kind, in: query, schema: {type: string, enum: [unexpected_exposure, vulnerability_match, resource_anomaly, log_anomaly, identity_change]}}
+        - {name: enrichment, in: query, schema: {type: string}}
+      responses:
+        '200':
+          description: Unified paged findings with deduplicated occurrence counts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [count, results]
+                properties:
+                  count: {type: integer, minimum: 0}
+                  results: {type: array, maxItems: 25, items: {type: object}}
   /scoring-jobs/:
     get:
       description: Workspace members. Latest jobs first, 25 per page. Counts ignore the state filter.
@@ -319,6 +377,37 @@ paths:
                           count: {type: integer}
                           results: {type: array, items: {$ref: '#/components/schemas/Activity'}}
         '404': {description: Hidden or absent incident}
+  /incidents/{id}/evidence/:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    get:
+      description: Recheck the incident, linked readings and report scope before returning evidence-only guidance.
+      parameters:
+        - {name: alert, in: query, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Cited local observations and current advisory decisions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [incident, alert, agent, workspace, mode, observed, confidence, observation, reason, uncertainty, next_step, runbook, events, samples, reports, enrichment, advisories]
+                properties:
+                  mode: {type: string, enum: [evidence_only]}
+                  rag_mode: {type: string}
+                  detector: {type: string}
+                  confidence: {type: string, enum: [low, medium, high]}
+                  events: {type: array, minItems: 1, maxItems: 8, items: {type: string, format: uuid}}
+                  samples: {type: array, maxItems: 91, items: {type: string, format: uuid}}
+                  corroborating: {type: array, items: {type: string, format: uuid}}
+                  runbook_citations: {type: array, items: {type: object}}
+                  advisory_citations: {type: array, items: {type: object}}
+                  reports: {type: object, nullable: true, required: [asset, before, after]}
+                  advisories:
+                    type: array
+                    maxItems: 25
+                    items: {type: object, required: [cve, status, kev, reviewed, providers, checked]}
+        '404': {description: No accessible incident or evidence}
+        '503': {description: Evidence missing or inconsistent}
   /incidents/{id}/actions/:
     parameters: [{$ref: '#/components/parameters/Id'}]
     post:
@@ -338,11 +427,18 @@ paths:
                     request_id: {type: string, format: uuid}
                 - type: object
                   additionalProperties: false
+                  required: [action, request_id, note]
+                  properties:
+                    action: {type: string, enum: [note, dismiss, raise, lower]}
+                    request_id: {type: string, format: uuid}
+                    note: {type: string, maxLength: 500}
+                - type: object
+                  additionalProperties: false
                   required: [action, request_id, decision]
                   properties:
                     action: {type: string, enum: [feedback]}
                     request_id: {type: string, format: uuid}
-                    decision: {type: string, enum: [confirmed, false_positive, uncertain]}
+                    decision: {type: string, enum: [confirmed, false_positive, expected, uncertain]}
                     note: {type: string, maxLength: 500}
       responses:
         '200':
@@ -426,6 +522,7 @@ paths:
       parameters:
         - {$ref: '#/components/parameters/Page'}
         - {name: agent_id, in: query, schema: {type: string, format: uuid}}
+        - {name: workspace_id, in: query, schema: {type: integer, minimum: 1}}
         - {name: interface_id, in: query, schema: {type: string, format: uuid}}
       responses:
         '200': {description: Newest interfaces first, content: {application/json: {schema: {$ref: '#/components/schemas/InterfacePage'}}}}
@@ -677,6 +774,323 @@ paths:
         '400': {description: Invalid query}
         '401': {description: Session required}
         '404': {description: Workspace unavailable}
+  /network/workspaces/{workspace}/assets/:
+    parameters: [{$ref: '#/components/parameters/Workspace'}]
+    get:
+      parameters: [{$ref: '#/components/parameters/Page'}]
+      responses:
+        '200': {description: "Approved and retired assets with UUID, optional agent UUID, approval time, fixture marker and admin-only target"}
+    post:
+      security: [{session: [], csrf: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target, authorized]
+              additionalProperties: false
+              properties:
+                target: {type: string, description: One literal IP}
+                authorized: {type: boolean, enum: [true]}
+                role: {type: string, enum: [unknown, workstation, database, web, gateway, other]}
+                exposure: {type: string, enum: [unknown, expected, unexpected]}
+                reachability: {type: string, enum: [unknown, local, internal, external]}
+                fixture: {type: boolean}
+                agent_id: {type: string, format: uuid}
+      responses:
+        '201': {description: Admin approval recorded}
+        '409': {description: Target already approved}
+  /network/workspaces/{workspace}/assets/lookup/:
+    parameters: [{$ref: '#/components/parameters/Workspace'}]
+    post:
+      summary: Look up the latest stored port report for one active approval
+      description: Admin only. The address stays in the request body. No traffic is sent to the asset.
+      security: [{session: [], csrf: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [target]
+              properties:
+                target: {type: string, maxLength: 45, description: One literal unicast IP}
+      responses:
+        '200':
+          description: Active asset and most recent report by observation time. Report is null before the first import.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [asset, report, fixture]
+                properties:
+                  asset: {type: string, format: uuid}
+                  report: {type: string, format: uuid, nullable: true}
+                  fixture: {type: boolean}
+        '400': {description: Invalid address or unexpected fields}
+        '403': {description: Admin required}
+        '404': {description: Workspace unavailable or no active approval}
+  /network/workspaces/{workspace}/assets/{id}/retire/:
+    parameters: [{$ref: '#/components/parameters/Workspace'}, {$ref: '#/components/parameters/Id'}]
+    post:
+      security: [{session: [], csrf: []}]
+      responses:
+        '204': {description: Admin retired approval without changing history}
+  /network/workspaces/{workspace}/assets/{id}/reports/:
+    parameters: [{$ref: '#/components/parameters/Workspace'}, {$ref: '#/components/parameters/Id'}]
+    get:
+      parameters: [{$ref: '#/components/parameters/Page'}]
+      responses:
+        '200': {description: "Report UUIDs, reported and imported timestamps, source and count ordered by descending observation time"}
+  /network/workspaces/{workspace}/reports/:
+    parameters: [{$ref: '#/components/parameters/Workspace'}]
+    post:
+      parameters:
+        - {name: asset, in: query, description: Restrict import to exactly one selected approved asset, schema: {type: string, format: uuid}}
+      security: [{session: [], csrf: []}]
+      requestBody:
+        required: true
+        content:
+          application/xml: {schema: {type: string, format: binary, maxLength: 262144}}
+      responses:
+        '201': {description: "Atomic report receipts with id, asset and duplicate per target"}
+        '200': {description: All receipts already exist}
+        '400': {description: Malformed or unsupported XML}
+        '403': {description: Admin or prior approval required}
+        '409': {description: Conflicting report for same asset and timestamp}
+        '413': {description: Report exceeds 256 KiB}
+        '429': {description: Import rate exceeded}
+  /network/workspaces/{workspace}/reports/{id}/:
+    parameters: [{$ref: '#/components/parameters/Workspace'}, {$ref: '#/components/parameters/Id'}]
+    get:
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {name: before, in: query, schema: {type: string, format: uuid}}
+        - {name: protocol, in: query, schema: {type: string, enum: [tcp, udp, sctp]}}
+        - {name: change, in: query, schema: {type: string}}
+        - {name: state, in: query, schema: {type: string}}
+      responses:
+        '200': {description: "Report and optional prior report with paged protocol, port, before and after states, service and change. Includes coverage and state counts. OS, confidence, product, version, port, digest, actor and addresses restricted to admins."}
+        '404': {description: Unavailable report or incompatible comparison}
+  /network/workspaces/{workspace}/runs/:
+    parameters: [{$ref: '#/components/parameters/Workspace'}]
+    get:
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {name: kind, in: query, required: true, schema: {type: string, enum: [route, capture]}}
+      responses:
+        '200':
+          description: Newest first by measurement time with authorized network reading per run
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  count: {type: integer}
+                  results:
+                    type: array
+                    maxItems: 25
+                    items:
+                      type: object
+                      properties:
+                        id: {type: string, format: uuid}
+                        agent: {type: string}
+                        interface: {type: string}
+                        source: {type: string}
+                        reading: {$ref: '#/components/schemas/NetworkObservation'}
+  /network/workspaces/{workspace}/topology/:
+    parameters: [{$ref: '#/components/parameters/Workspace'}]
+    get:
+      responses:
+        '200':
+          description: Bounded projection with server-masked endpoints and source identifiers
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [agents, assets, edges, truncated]
+                properties:
+                  truncated: {type: boolean}
+                  agents: {type: array, maxItems: 32, items: {type: object, required: [id, name]}}
+                  assets: {type: array, maxItems: 12, items: {type: object, required: [id, target, report, at, changes, counts, fixture]}}
+                  edges: {type: array, maxItems: 116, items: {type: object, required: [agent, kind, at, endpoint, fixture]}}
+  /network/workspaces/{workspace}/windows/:
+    parameters: [{$ref: '#/components/parameters/Workspace'}]
+    get:
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {in: query, name: interface, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Windows for the selected interface. Only admins receive reasons, owners, requested values and observed MAC evidence.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [count, results]
+                properties:
+                  count: {type: integer, minimum: 0}
+                  results:
+                    type: array
+                    maxItems: 25
+                    items:
+                      type: object
+                      required: [id, interface, kind, start, end, owner, reason, requested, readings]
+                      properties:
+                        readings:
+                          type: object
+                          nullable: true
+                          required: [previous, previous_at, latest, latest_at, matched_at]
+                          properties:
+                            previous: {type: string, nullable: true}
+                            previous_at: {type: string, format: date-time, nullable: true}
+                            latest: {type: string, nullable: true}
+                            latest_at: {type: string, format: date-time, nullable: true}
+                            matched_at: {type: string, format: date-time, nullable: true}
+    post:
+      security: [{session: [], csrf: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [interface, kind, reason, start, end]
+              properties:
+                interface: {type: string, format: uuid}
+                kind: {type: string, enum: [ip, mac]}
+                reason: {type: string, maxLength: 250}
+                requested: {type: string, maxLength: 64, description: Requested private LAN address with prefix or unicast MAC. Admin only.}
+                start: {type: string, format: date-time}
+                end: {type: string, format: date-time}
+      responses:
+        '201': {description: Administrator recorded a planned window}
+        '409': {description: Overlap on same interface and type}
+  /network/workspaces/{workspace}/schedules/:
+    parameters: [{$ref: '#/components/parameters/Workspace'}]
+    get:
+      parameters: [{$ref: '#/components/parameters/Page'}]
+      responses:
+        '200': {description: Paged finite schedules including ordered run receipts and masked results}
+    post:
+      security: [{session: [], csrf: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [id, interface, kind, start, interval, count]
+              properties:
+                id: {type: string, format: uuid}
+                interface: {type: string, format: uuid}
+                kind: {type: string, enum: [inventory, simulation]}
+                start: {type: string, format: date-time}
+                interval: {type: integer, minimum: 120, maximum: 86400}
+                count: {type: integer, minimum: 1, maximum: 24}
+      responses:
+        '201': {description: Schedule pending independent local approval}
+        '200': {description: Idempotent proposal retry}
+        '409': {description: Schedule identifier conflict}
+  /network/workspaces/{workspace}/schedules/{id}/cancel/:
+    parameters: [{$ref: '#/components/parameters/Workspace'}, {$ref: '#/components/parameters/Id'}]
+    post:
+      security: [{session: [], csrf: []}]
+      responses:
+        '200': {description: Future starts cancelled}
+  /network/schedules/{id}/local/:
+    parameters: [{$ref: '#/components/parameters/Id'}]
+    post:
+      security: [{agent: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action]
+              properties:
+                action: {type: string, enum: [preview, approve, claim, finish]}
+                approval: {type: string, format: uuid}
+                operator: {type: string}
+                plan: {type: object}
+                run: {type: string, format: uuid}
+                result: {type: object}
+      responses:
+        '200': {description: Fixed plan or local decision receipt}
+        '403': {description: Approval or owner access invalid}
+  /network/workspaces/{workspace}/findings/:
+    parameters: [{$ref: '#/components/parameters/Workspace'}]
+    get:
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {name: report, in: query, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Paged service-open-v1 findings with role-scoped observations and report pairs}
+  /network/workspaces/{workspace}/findings/{id}/:
+    parameters: [{$ref: '#/components/parameters/Workspace'}, {$ref: '#/components/parameters/Id'}]
+    get:
+      responses:
+        '200':
+          description: Verified explicit closed to open transition on one asset and protocol
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, rule, created, asset, fixture, target, protocol, port, service, before, after, role, exposure, reachability, review, incident]
+                properties:
+                  id: {type: string, format: uuid}
+                  asset: {type: string, format: uuid}
+                  port: {type: integer, nullable: true}
+                  before: {type: object, required: [id, asset, imported, reported, source, count]}
+                  after: {type: object, required: [id, asset, imported, reported, source, count]}
+        '404': {description: Unavailable finding}
+        '503': {description: Missing evidence}
+  /network/workspaces/{workspace}/analysis/{kind}/{id}/:
+    parameters:
+      - {$ref: '#/components/parameters/Workspace'}
+      - {$ref: '#/components/parameters/Id'}
+      - {name: kind, in: path, required: true, schema: {type: string, enum: [identity, service]}}
+    post:
+      security: [{session: [], csrf: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [question]
+              properties:
+                question: {type: string, enum: [explain, actor]}
+      responses:
+        '200':
+          description: Scoped observations with source identifiers only. Hypotheses require two verified citations.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, citations, observation, inference, limit, fixture]
+                properties:
+                  status: {type: string, enum: [grounded, evidence_only, abstained]}
+                  citations:
+                    type: array
+                    maxItems: 2
+                    items:
+                      type: object
+                      required: [id, owner, at]
+                      properties:
+                        id: {type: string, format: uuid}
+                        owner: {type: string, format: uuid}
+                        at: {type: string, format: date-time}
+                  observation: {type: string, nullable: true}
+                  inference: {type: string, nullable: true}
+                  limit: {type: string}
+                  fixture: {type: boolean}
+        '404': {description: Evidence unavailable to the current user}
 components:
   parameters:
     LearningFamily: {name: family, in: path, required: true, schema: {$ref: '#/components/schemas/TrainingFamily'}}
@@ -760,8 +1174,8 @@ components:
               created: {type: string, format: date-time}
               severity: {type: string, enum: [medium, high]}
               agent: {type: string}
-              source: {type: string, enum: [fixture, linux.auth, linux.network]}
-              detector: {type: string, enum: [auth_failures, transformer, identity_change]}
+              source: {type: string, enum: [fixture, linux.auth, linux.network, linux.health, linux.app, inventory]}
+              detector: {type: string, enum: [auth_failures, transformer, identity_change, service_open, cpu_spike, cpu_sustained, memory_spike, memory_sustained, application_signal]}
         agents:
           type: object
           required: [enrolled, recent, never]
@@ -842,7 +1256,7 @@ components:
         event_type: {type: string, pattern: '^[a-zA-Z0-9_.-]{1,64}$'}
         parser_version: {type: string, pattern: '^[a-zA-Z0-9_.-]{1,64}$'}
         message: {type: string, maxLength: 2048}
-        source: {type: string, enum: [fixture, linux.auth, linux.network, linux.system, linux.app]}
+        source: {type: string, enum: [fixture, linux.auth, linux.network, linux.system, linux.app, linux.health, inventory]}
         severity: {type: string, enum: [info, warning, error, critical]}
         attributes:
           type: object
@@ -864,8 +1278,8 @@ components:
         agent_id: {type: string, format: uuid}
         agent_name: {type: string}
         workspace_id: {type: integer}
-        source: {type: string, enum: [fixture, linux.auth, linux.network]}
-        detector: {type: string, enum: [transformer, auth_failures, identity_change]}
+        source: {type: string, enum: [fixture, linux.auth, linux.network, linux.health, linux.app, inventory]}
+        detector: {type: string, enum: [transformer, auth_failures, identity_change, service_open, cpu_spike, cpu_sustained, memory_spike, memory_sustained, application_signal]}
     ScoreJob:
       allOf:
         - {$ref: '#/components/schemas/Origin'}
@@ -886,7 +1300,7 @@ components:
             unknown_tokens: {type: integer, nullable: true}
             scored_at: {type: string, format: date-time, nullable: true}
             rationale: {type: string}
-            event_ids: {type: array, minItems: 2, maxItems: 8, items: {type: string, format: uuid}}
+            event_ids: {type: array, minItems: 1, maxItems: 8, items: {type: string, format: uuid}}
     Alert:
       type: object
       required: [id, incident_id, created, severity, job]
@@ -924,9 +1338,9 @@ components:
         id: {type: integer}
         at: {type: string, format: date-time}
         actor: {$ref: '#/components/schemas/Person'}
-        action: {type: string, enum: [created, correlated, reopened, claim, release, resolve, reopen, feedback]}
+        action: {type: string, enum: [created, correlated, reopened, claim, release, resolve, reopen, feedback, note, raise, lower, dismiss]}
         alert_id: {type: string, format: uuid, nullable: true}
-        decision: {type: string, enum: ['', confirmed, false_positive, uncertain]}
+        decision: {type: string, enum: ['', confirmed, false_positive, expected, uncertain]}
         note: {type: string, maxLength: 500}
     Investigation:
       type: object
@@ -996,16 +1410,26 @@ components:
       properties:
         observation_id: {type: string, format: uuid}
         duplicate: {type: boolean}
+    OpenVpnStatus:
+      type: object
+      required: [state, addresses]
+      additionalProperties: false
+      properties:
+        state: {type: string, enum: [unknown, connected, disconnected]}
+        addresses: {type: array, maxItems: 16, items: {type: string}}
     InterfaceReport:
       type: object
       additionalProperties: false
       required: [state, mac, permanent_mac, gateways, addresses, ipv4, ipv6]
       properties:
         state: {type: string, enum: [up, down, unknown, dormant, lowerlayerdown, testing, notpresent]}
+        vpn: {$ref: '#/components/schemas/OpenVpnStatus'}
         ipv4_mode: {type: string, enum: [static, dhcp, disabled, unknown]}
+        ipv6_mode: {type: string, enum: [static, dhcp, disabled, unknown]}
         mac: {type: string, nullable: true}
         permanent_mac: {type: string, nullable: true}
         gateways: {type: array, maxItems: 32, items: {type: string}}
+        scopes: {type: array, maxItems: 32, items: {type: string, enum: [global, link, host, site, nowhere, unknown]}}
         addresses: {type: array, maxItems: 32, items: {type: string}}
         ipv4: {$ref: '#/components/schemas/EgressCheck'}
         ipv6: {$ref: '#/components/schemas/EgressCheck'}
@@ -1014,7 +1438,7 @@ components:
       additionalProperties: false
       required: [status, address, checked]
       properties:
-        status: {type: string, enum: [disabled, error, observed]}
+        status: {type: string, enum: [disabled, error, observed, unknown]}
         address: {type: string, nullable: true}
         checked: {type: string, format: date-time, nullable: true}
     FlowProtocol:
@@ -1075,7 +1499,7 @@ components:
     NetworkInterface:
       type: object
       additionalProperties: false
-      required: [id, agent_id, agent_name, workspace_id, name, source, can_manage, original, baseline, current]
+      required: [id, agent_id, agent_name, workspace_id, name, source, can_manage, first_mac, original, baseline, current]
       properties:
         id: {type: string, format: uuid}
         agent_id: {type: string, format: uuid}
@@ -1084,22 +1508,38 @@ components:
         name: {type: string}
         source: {type: string, enum: [fixture, linux.network]}
         can_manage: {type: boolean}
+        first_mac: {type: string, nullable: true}
+        vpn_transition:
+          nullable: true
+          type: object
+          required: [before_observed, before_state, before_addresses, before_public, after_observed, after_state, after_addresses, after_public]
+          properties:
+            before_observed: {type: string, format: date-time}
+            before_state: {type: string, enum: [unknown, connected, disconnected]}
+            before_addresses: {type: array, maxItems: 16, items: {type: string}}
+            before_public: {type: object, required: [ipv4, ipv6], properties: {ipv4: {$ref: '#/components/schemas/EgressCheck'}, ipv6: {$ref: '#/components/schemas/EgressCheck'}}}
+            after_observed: {type: string, format: date-time}
+            after_state: {type: string, enum: [unknown, connected, disconnected]}
+            after_addresses: {type: array, maxItems: 16, items: {type: string}}
+            after_public: {type: object, required: [ipv4, ipv6], properties: {ipv4: {$ref: '#/components/schemas/EgressCheck'}, ipv6: {$ref: '#/components/schemas/EgressCheck'}}}
         original: {$ref: '#/components/schemas/IdentityReading'}
         baseline: {$ref: '#/components/schemas/IdentityReading'}
         current: {$ref: '#/components/schemas/IdentityReading'}
     IdentityReading:
       type: object
       additionalProperties: false
-      required: [id, observed, state, ipv4_mode, mac, permanent_mac, gateways, addresses, public, first, last]
+      required: [id, observed, state, ipv4_mode, ipv6_mode, mac, permanent_mac, gateways, addresses, public, first, last]
       properties:
         id: {type: string, format: uuid}
         observed: {type: string, format: date-time}
         state: {type: string, enum: [up, down, unknown, dormant, lowerlayerdown, testing, notpresent]}
         ipv4_mode: {type: string, enum: [static, dhcp, disabled, unknown]}
+        ipv6_mode: {type: string, enum: [static, dhcp, disabled, unknown]}
         mac: {type: string, nullable: true}
         permanent_mac: {type: string, nullable: true}
         gateways: {type: array, maxItems: 32, items: {type: string}}
-        addresses: {type: array, maxItems: 32, items: {type: object, additionalProperties: false, required: [family, value], properties: {family: {type: string, enum: [IPv4, IPv6]}, value: {type: string}}}}
+        addresses: {type: array, maxItems: 32, items: {type: object, additionalProperties: false, required: [family, value, scope, private], properties: {scope: {type: string}, private: {type: boolean}, family: {type: string, enum: [IPv4, IPv6]}, value: {type: string}}}}
+        vpn: {nullable: true, allOf: [{$ref: '#/components/schemas/OpenVpnStatus'}]}
         public: {type: object, additionalProperties: false, required: [ipv4, ipv6], properties: {ipv4: {$ref: '#/components/schemas/EgressCheck'}, ipv6: {$ref: '#/components/schemas/EgressCheck'}}}
         first: {type: object, properties: {ipv4: {$ref: '#/components/schemas/EgressCheck'}, ipv6: {$ref: '#/components/schemas/EgressCheck'}}, additionalProperties: false}
         last: {type: object, properties: {ipv4: {$ref: '#/components/schemas/EgressCheck'}, ipv6: {$ref: '#/components/schemas/EgressCheck'}}, additionalProperties: false}
@@ -1125,7 +1565,7 @@ components:
     IdentityChange:
       type: object
       additionalProperties: false
-      required: [previous, fields, status, cause, actor, job, restoration]
+      required: [previous, fields, status, cause, actor, job, restoration, windows]
       properties:
         previous: {$ref: '#/components/schemas/IdentityReading'}
         fields: {type: array, maxItems: 7, items: {type: string}}
@@ -1134,6 +1574,7 @@ components:
         actor: {type: integer, minimum: 0, nullable: true}
         job: {type: string, format: uuid, nullable: true}
         restoration: {type: string, nullable: true}
+        windows: {type: array, items: {type: object, required: [id, interface, kind, start, end, owner, reason]}}
       nullable: true
     BaselineSelection:
       type: object
@@ -1177,7 +1618,7 @@ components:
     CveId: {type: string, pattern: '^CVE-[0-9]{4}-[0-9]{4,19}$'}
     VendorStatus: {type: string, enum: [affected, fixed, not_affected, under_investigation]}
     AdvisorySeverity: {type: string, enum: [critical, high, medium, low, none, unknown]}
-    FeedName: {type: string, enum: [kev, cve, osv]}
+    FeedName: {type: string, enum: [kev, cve, osv, nvd]}
     FeedState:
       type: object
       required: [source, checked, published, succeeded, stale, error]
@@ -1257,17 +1698,38 @@ components:
         limit: {type: integer, minimum: 1}
         sha256: {type: string, pattern: '^[a-f0-9]{64}$'}
     HostKind: {type: string, enum: [unknown, local, physical, virtual, aws, cloud]}
+    Monitoring:
+      type: object
+      required: [admin, settings, maintenance_end, contact, heartbeat, last_event, last_sample, endpoint_queue, queue_observed, outcome, pending_samples, baseline, baseline_version, accepted, index, scores]
+      properties:
+        settings: {type: object, required: [interval, cpu, memory, duration, fixture, maintenance]}
+        contact: {type: string, enum: [never, recent, stale, offline, revoked]}
+        endpoint_queue: {nullable: true, allOf: [{$ref: '#/components/schemas/EndpointQueue'}]}
+        queue_observed: {type: string, format: date-time, nullable: true}
+        baseline_version: {type: string, nullable: true}
+        accepted: {type: integer, minimum: 0}
+        index: {type: object, additionalProperties: {type: integer, minimum: 0}}
+        scores: {type: object, additionalProperties: {type: integer, minimum: 0}}
     SampleReceipt:
       type: object
-      required: [id]
+      required: [id, interval]
       properties:
+        interval: {type: integer, enum: [60, 300]}
         id: {type: string, format: uuid}
+    EndpointQueue:
+      type: object
+      required: [queued, previous]
+      additionalProperties: false
+      properties:
+        queued: {type: integer, minimum: 0, maximum: 1000}
+        previous: {type: string, enum: [unknown, failed, acknowledged]}
     HostMetrics:
       type: object
       required: [id, observed, cpu, memory, memory_bytes, disk, processes, running, connections, interface, link, gateways, signal_dbm, rx_bytes, tx_bytes, connectivity, latency_ms]
       properties:
         id: {type: string, format: uuid}
         observed: {type: string, format: date-time}
+        delivery: {$ref: '#/components/schemas/EndpointQueue'}
         cpu: {type: number, minimum: 0, maximum: 100}
         memory: {type: number, minimum: 0, maximum: 100}
         memory_bytes: {type: integer, minimum: 0}
@@ -1621,6 +2083,12 @@ components:
       type: object
       required: [macro_f1, majority_f1, average_precision, n, recall, fpr, false_alerts, p95_ms, confirmed, false_positive, hosts]
       properties:
+        rule_f1: {type: number}
+        rule_false_alerts: {type: integer}
+        predicted_alerts: {type: integer}
+        detection_delay_seconds: {type: number, nullable: true}
+        eval_cpu_ms: {type: number}
+        max_rss_kib: {type: integer}
         confirmed: {$ref: '#/components/schemas/ClassMetrics'}
         false_positive: {$ref: '#/components/schemas/ClassMetrics'}
         hosts:

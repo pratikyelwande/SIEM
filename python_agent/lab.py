@@ -103,7 +103,7 @@ def cycle(db, client, key, plan, approval, number):
     return flush(db, client)
 
 
-def run(db, client, key, directory, approve):
+def run(db, client, key, directory, approve, *, simulate_once=False):
     if get(db, PENDING):
         raise ValueError("Submit the previous receipt first")
     plan = call(db, client, key, "inspect")
@@ -115,8 +115,18 @@ def run(db, client, key, directory, approve):
         return plan["status"]
     check(os.geteuid() != 0)
     check(plan["backend"] == "simulator" or sys.stdin.isatty())
-    policy = read_json(directory / "lab-approval.json", True)
-    allowed(plan, policy)
+    policy_path = directory / "lab-approval.json"
+    if simulate_once:
+        # Local interactive consent to the fixed in-memory profile only. Any
+        # existing private policy still has to authorize this exact request.
+        check(
+            sys.stdin.isatty()
+            and plan["backend"] == "simulator"
+            and plan["cycles"] == 1
+        )
+        check(plan["status"] == "requested")
+    if not simulate_once or os.path.lexists(policy_path):
+        allowed(plan, read_json(policy_path, True))
     check(
         datetime.fromisoformat(plan["expires"])
         > datetime.now(UTC) + timedelta(seconds=32)
@@ -152,11 +162,20 @@ def main():
     action.add_argument(
         "--recover", action="store_true", help="Retry a saved local receipt only"
     )
-    parser.add_argument("--approve", action="store_true")
+    approval = parser.add_mutually_exclusive_group()
+    approval.add_argument("--approve", action="store_true")
+    approval.add_argument(
+        "--simulate-once",
+        action="store_true",
+        help="Confirm one fixed in-memory test at a local terminal",
+    )
     args = parser.parse_args()
-    if args.approve and args.recover:
+    approve = args.approve or args.simulate_once
+    if approve and args.recover:
         parser.error("Recovery never runs a test")
     os.umask(0o077)
+    if not (args.state / "state.sqlite3").is_file():
+        parser.error("Use --state with the existing enrolled directory.")
     db = open_state(args.state)
     check(get(db, "token"))
     client = Client(get(db, "origin"), get(db, "token"))
@@ -171,10 +190,15 @@ def main():
             state = flush(db, client)["status"]
             print("Recovered receipt · " + state)
         else:
-            state = run(db, client, str(args.request), args.state, args.approve)
-    return int(
-        (args.approve or args.recover) and state not in ("restored", "cancelled")
-    )
+            state = run(
+                db,
+                client,
+                str(args.request),
+                args.state,
+                approve,
+                simulate_once=args.simulate_once,
+            )
+    return int((approve or args.recover) and state not in ("restored", "cancelled"))
 
 
 if __name__ == "__main__":

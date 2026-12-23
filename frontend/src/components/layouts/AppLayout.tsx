@@ -21,16 +21,27 @@ import {
   LogOut,
   Menu,
   Monitor,
+  Moon,
+  Server,
+  Sun,
   Network,
   PanelLeft,
   Search,
   Settings,
+  ShieldAlert,
+  Radar,
   Sparkles,
 } from "lucide-react";
 import { useAppDispatch, useAppSelector } from "@/store/hooks";
 import { logout } from "@/store/slices/authSlice";
 import { api, message } from "@/lib/api";
-import { remember, preference } from "@/lib/preferences";
+import {
+  applyTheme,
+  preference,
+  remember,
+  theme,
+  type Theme,
+} from "@/lib/preferences";
 import {
   Sheet,
   SheetContent,
@@ -53,26 +64,29 @@ import {
 
 const groups = [
   {
-    label: "Operations",
+    label: "Workspace",
     items: [
       ["/", "Overview", LayoutDashboard],
-      ["/events", "Events", FileText],
-      ["/alerts", "Alerts", Bell],
+      ["/host", "Host & Network", Server],
+      ["/agents", "Agents", Monitor],
+      ["/assessment", "Assessment Lab", Radar],
+      ["/network", "Network", Network],
+    ],
+  },
+  {
+    label: "Investigate",
+    items: [
+      ["/findings", "Findings", ShieldAlert],
       ["/incidents", "Incidents", FolderOpen],
       ["/analyst", "AI Analyst", Sparkles],
     ],
   },
   {
-    label: "Infrastructure",
+    label: "More tools",
     items: [
-      ["/agents", "Agents", Monitor],
-      ["/network", "Network", Network],
+      ["/alerts", "Alerts", Bell],
+      ["/events", "Events", FileText],
       ["/advisories", "Advisories", BookOpen],
-    ],
-  },
-  {
-    label: "Detection",
-    items: [
       ["/scoring", "Scoring", Activity],
       ["/models", "Models", BrainCircuit],
     ],
@@ -162,6 +176,12 @@ export default function AppLayout() {
   const [error, setError] = useState("");
   const [mobile, setMobile] = useState(false);
   const [compact, setCompact] = useState(() => preference("compact"));
+  const [mode, setMode] = useState<Theme>(() => theme());
+  function toggleTheme() {
+    const next: Theme = mode === "dark" ? "light" : "dark";
+    applyTheme(next);
+    setMode(next);
+  }
   const { pathname } = useLocation();
   const main = useRef<HTMLElement>(null);
   const current =
@@ -214,12 +234,27 @@ export default function AppLayout() {
           {!small && "SIEM"}
         </div>
         <div className="rail-links">
-          {groups.map((g) => (
-            <div key={g.label}>
-              <div className="nav-label">{!small && g.label}</div>
-              {g.items.map(item)}
-            </div>
-          ))}
+          {groups.map((g) =>
+            g.label === "More tools" && !small ? (
+              <details
+                className="rail-tools"
+                key={g.label}
+                open={g.items.some(
+                  ([url]) => pathname === url || pathname.startsWith(url + "/"),
+                )}
+              >
+                <summary className="nav-label cursor-pointer">
+                  More tools
+                </summary>
+                {g.items.map(item)}
+              </details>
+            ) : (
+              <div key={g.label}>
+                <div className="nav-label">{!small && g.label}</div>
+                {g.items.map(item)}
+              </div>
+            ),
+          )}
         </div>
         <div className="rail-footer">
           {item(settings)}
@@ -292,7 +327,23 @@ export default function AppLayout() {
           <span className="hidden sm:block">Workspace</span>
           <ChevronRight size={14} className="hidden sm:block text-zinc-500" />
           <span className="text-zinc-200">{current}</span>
-          <Jump />
+          <div className="ml-auto flex items-center gap-2">
+            <Jump />
+            <button
+              type="button"
+              className="icon-button theme-toggle"
+              aria-label={
+                mode === "dark"
+                  ? "Switch to light theme"
+                  : "Switch to dark theme"
+              }
+              aria-pressed={mode === "light"}
+              title={mode === "dark" ? "Light theme" : "Dark theme"}
+              onClick={toggleTheme}
+            >
+              {mode === "dark" ? <Sun size={17} /> : <Moon size={17} />}
+            </button>
+          </div>
         </header>
         <main tabIndex={-1} id="content" ref={main}>
           {error && <p role="alert">{error}</p>}

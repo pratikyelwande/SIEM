@@ -36,18 +36,25 @@ export class ApiError extends Error {
   }
 }
 
-async function request(path: string, data?: object, signal?: AbortSignal) {
+export async function request(
+  path: string,
+  data?: object,
+  signal?: AbortSignal,
+) {
   const headers = new Headers({ Accept: "application/json" });
   if (data) {
     const csrf = await request("auth/csrf/");
     headers.set("X-CSRFToken", z.string().min(1).parse(csrf.csrfToken));
-    headers.set("Content-Type", "application/json");
+    headers.set(
+      "Content-Type",
+      data instanceof Blob ? "application/xml" : "application/json",
+    );
   }
   const response = await fetch("/api/v1/" + path, {
     headers,
     credentials: "same-origin",
     method: data ? "POST" : "GET",
-    body: JSON.stringify(data),
+    body: data instanceof Blob ? data : JSON.stringify(data),
     signal: signal ?? AbortSignal.timeout(15000),
     cache: "no-store",
   });
@@ -78,6 +85,11 @@ export const message = (e: unknown) =>
     : "Cannot reach or verify the API. Try again.";
 
 export const api = {
+  async host() {
+    return z
+      .object({ agent: agent.nullable() })
+      .parse(await request("agents/host/")).agent;
+  },
   async me() {
     return session.parse(await request("auth/me/")).user;
   },
@@ -141,6 +153,8 @@ const eventPage = z.object({
         "fixture",
         "linux.auth",
         "linux.network",
+        "linux.health",
+        "inventory",
         "linux.app",
         "linux.system",
       ]),
@@ -167,8 +181,25 @@ const origin = z.object({
   agent_id: uuid,
   agent_name: z.string(),
   workspace_id: z.number(),
-  source: z.enum(["fixture", "linux.auth", "linux.network"]),
-  detector: z.enum(["auth_failures", "transformer", "identity_change"]),
+  source: z.enum([
+    "fixture",
+    "linux.auth",
+    "linux.network",
+    "linux.health",
+    "inventory",
+    "linux.app",
+  ]),
+  detector: z.enum([
+    "auth_failures",
+    "transformer",
+    "identity_change",
+    "cpu_sustained",
+    "memory_sustained",
+    "cpu_spike",
+    "memory_spike",
+    "service_open",
+    "application_signal",
+  ]),
 });
 const job = origin
   .extend({
@@ -186,7 +217,7 @@ const job = origin
     unknown_tokens: z.number().nullable(),
     scored_at: z.string().nullable(),
     rationale: z.string(),
-    event_ids: z.array(uuid).min(2).max(8),
+    event_ids: z.array(uuid).min(1).max(8),
   })
   .refine(
     (j) =>
@@ -195,7 +226,9 @@ const job = origin
         ? 8
         : j.detector === "identity_change"
           ? 2
-          : 3),
+          : j.detector === "auth_failures"
+            ? 3
+            : 1),
   )
   .refine((j) =>
     j.state === "complete"
@@ -246,10 +279,11 @@ const alertDetail = alert
 export type IncidentDetail = z.infer<typeof incidentDetail>;
 export type ScoreJob = z.infer<typeof job>;
 export type ReviewAction = { request_id: string } & (
+  | { action: "raise" | "lower" | "dismiss" | "note"; note: string }
   | { action: "claim" | "resolve" | "release" | "reopen" }
   | {
       action: "feedback";
-      decision: "confirmed" | "false_positive" | "uncertain";
+      decision: "confirmed" | "false_positive" | "uncertain" | "expected";
       note: string;
     }
 );
@@ -389,11 +423,29 @@ export const analystApi = {
 
 const when = z.string().datetime({ offset: true });
 const egress = z.object({
-  status: z.enum(["observed", "disabled", "error"]),
+  status: z.enum(["observed", "disabled", "error", "unknown"]),
   checked: when.nullable(),
   address: z.string().nullable(),
 });
+export function egressState(
+  item: z.infer<typeof egress> | undefined,
+  now = Date.now(),
+) {
+  if (!item) return "Unknown";
+  if (item.status === "disabled") return "Disabled";
+  if (item.status === "error") return "Failed";
+  if (!item.checked || !item.address || Date.parse(item.checked) > now)
+    return "Unknown";
+  return now - Date.parse(item.checked) >= 300000 ? "Stale" : "Current";
+}
 const snapshot = z.object({
+  vpn: z
+    .object({
+      state: z.enum(["connected", "disconnected", "unknown"]),
+      addresses: z.array(z.string()).max(16),
+    })
+    .nullish(),
+  ipv6_mode: z.enum(["static", "dhcp", "disabled", "unknown"]),
   id: uuid,
   observed: when,
   state: z.string(),
@@ -401,12 +453,27 @@ const snapshot = z.object({
   mac: z.string().nullable(),
   permanent_mac: z.string().nullable(),
   addresses: z.array(
-    z.object({ family: z.enum(["IPv4", "IPv6"]), value: z.string() }),
+    z.object({
+      family: z.enum(["IPv4", "IPv6"]),
+      value: z.string(),
+      scope: z.string(),
+      private: z.boolean(),
+    }),
   ),
   gateways: z.array(z.string()),
   public: z.object({ ipv4: egress, ipv6: egress }),
   first: z.record(egress),
   last: z.record(egress),
+});
+const vpnTransition = z.object({
+  before_observed: when,
+  before_state: z.enum(["connected", "disconnected", "unknown"]),
+  before_addresses: z.array(z.string()).max(16),
+  before_public: z.object({ ipv4: egress, ipv6: egress }),
+  after_observed: when,
+  after_state: z.enum(["connected", "disconnected", "unknown"]),
+  after_addresses: z.array(z.string()).max(16),
+  after_public: z.object({ ipv4: egress, ipv6: egress }),
 });
 const networkInterface = z.object({
   id: uuid,
@@ -416,12 +483,33 @@ const networkInterface = z.object({
   name: z.string(),
   source: z.enum(["fixture", "linux.network"]),
   can_manage: z.boolean(),
+  first_mac: z.string().nullable(),
+  vpn_transition: vpnTransition.nullish(),
   original: snapshot,
   baseline: snapshot,
   current: snapshot,
 });
 const counter = z.number().int().nonnegative();
-const observation = z.object({
+export const maintenance = z.object({
+  readings: z
+    .object({
+      previous: z.string().nullable(),
+      previous_at: when.nullable(),
+      latest: z.string().nullable(),
+      latest_at: when.nullable(),
+      matched_at: when.nullable(),
+    })
+    .nullish(),
+  requested: z.string().nullish(),
+  id: uuid,
+  interface: uuid,
+  kind: z.enum(["ip", "mac"]),
+  start: when,
+  end: when,
+  owner: counter.nullable(),
+  reason: z.string().nullable(),
+});
+export const observation = z.object({
   event_id: uuid,
   delivery: z.enum(["pending", "indexed", "failed"]),
   snapshot,
@@ -429,6 +517,7 @@ const observation = z.object({
     .object({
       previous: snapshot,
       fields: z.array(z.string()),
+      windows: z.array(maintenance),
       status: z.enum(["unexplained", "incomplete"]),
       cause: z.string(),
       actor: z.number().nullable(),
@@ -486,18 +575,38 @@ export type Observation = z.infer<typeof observation>;
 export type Snapshot = z.infer<typeof snapshot>;
 
 export const networkApi = {
+  async portReport(workspace: number, address: string) {
+    const ws = z.number().int().positive().parse(workspace);
+    const target = address.trim();
+    if (!z.string().max(45).ip().safeParse(target).success)
+      throw new ApiError(400, "Enter one IPv4 or IPv6 address.");
+    return z
+      .object({ asset: uuid, report: uuid.nullable(), fixture: z.boolean() })
+      .parse(
+        await request("network/workspaces/" + ws + "/assets/lookup/", {
+          target,
+        }),
+      );
+  },
   async inventory(
     page: number,
     agent: string,
     selected: string,
     signal: AbortSignal,
+    workspace?: number,
   ) {
     const params = new URLSearchParams({ page: String(page) });
     if (agent) params.set("agent_id", uuid.parse(agent));
+    if (workspace) params.set("workspace_id", String(workspace));
     if (selected) params.set("interface_id", uuid.parse(selected));
-    return pageOf(networkInterface).parse(
-      await request("network/interfaces/?" + params, undefined, signal),
-    );
+    return pageOf(
+      networkInterface.refine(
+        (i) =>
+          (!workspace || i.workspace_id === workspace) &&
+          (!agent || i.agent_id === agent) &&
+          (!selected || i.id === selected),
+      ),
+    ).parse(await request("network/interfaces/?" + params, undefined, signal));
   },
   async history(id: string, page: number, event: string, signal: AbortSignal) {
     const params = new URLSearchParams({ page: String(page) });
@@ -532,7 +641,7 @@ export const networkApi = {
   },
 };
 
-const feedName = z.enum(["cve", "osv", "kev"]);
+const feedName = z.enum(["cve", "osv", "kev", "nvd"]);
 const rating = z.enum(["critical", "high", "medium", "low", "none", "unknown"]);
 const assessment = z.enum([
   "affected",
@@ -554,7 +663,12 @@ const reference = z
     return (
       url.protocol === "https:" &&
       url.host ===
-        { cve: "www.cve.org", osv: "osv.dev", kev: "www.cisa.gov" }[r.source] &&
+        {
+          nvd: "nvd.nist.gov",
+          cve: "www.cve.org",
+          osv: "osv.dev",
+          kev: "www.cisa.gov",
+        }[r.source] &&
       !url.username &&
       !url.password
     );
@@ -566,7 +680,7 @@ const bulletin = z.object({
   severity: rating,
   withdrawn: z.boolean(),
   kev: z.boolean(),
-  sources: z.array(reference).min(1).max(3),
+  sources: z.array(reference).min(1).max(4),
   statuses: z.object({
     affected: counter,
     fixed: counter,
@@ -833,6 +947,12 @@ const evaluation = z.object({
   n: counter,
   macro_f1: ratio,
   majority_f1: ratio,
+  rule_f1: ratio.optional(),
+  rule_false_alerts: counter.optional(),
+  predicted_alerts: counter.optional(),
+  detection_delay_seconds: real.nullable().optional(),
+  eval_cpu_ms: real.optional(),
+  max_rss_kib: counter.optional(),
   recall: ratio,
   fpr: ratio,
   average_precision: ratio,

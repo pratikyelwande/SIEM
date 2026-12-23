@@ -34,6 +34,8 @@ def disposition(incident):
     ]
     if not feedback:
         return "unreviewed"
+    if {row.decision for row in feedback} == {"expected"}:
+        return "expected"
     if any(row.decision not in ("confirmed", "false_positive") for row in feedback):
         return "uncertain"
     if len({row.decision for row in feedback}) > 1:

@@ -19,6 +19,7 @@ class Advisory(models.Model):
 
 
 class Citation(models.Model):
+    checked = models.DateTimeField(null=True)
     advisory = models.ForeignKey(
         Advisory, on_delete=models.CASCADE, related_name="citations"
     )
@@ -28,6 +29,7 @@ class Citation(models.Model):
     action = models.TextField(blank=True)
     updated = models.DateTimeField()
     digest = models.CharField(max_length=64)
+    affected = models.JSONField(default=list)
 
     class Meta:
         constraints = [

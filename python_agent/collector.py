@@ -16,6 +16,16 @@ BATCH = 8
 SECRET = re.compile(
     r"(?i)(?:authorization|password|passwd|token|secret|api[_-]?key|cookie|bearer|private key)"
 )
+SQLI_PATTERN = re.compile(
+    rb"(?i)(?:"
+    rb"\b(?:sqli|sql[ _-]injection)\b"
+    rb"|\bunion\s+(?:all\s+)?select\b"
+    rb"|(?:'|%27)\s*(?:or|and)\s+(?:'?\d+'?\s*=\s*'?\d+'?|\btrue\b)"
+    rb"|;\s*(?:drop|alter|delete|insert|update)\s+(?:table|from|into)\b"
+    rb"|\b(?:sleep|pg_sleep|benchmark|waitfor\s+delay)\s*\("
+    rb"|\binformation_schema\."
+    rb")"
+)
 
 
 def open_state(directory: Path):
@@ -137,12 +147,18 @@ def collect(db, path: Path, fixture: bool, source="linux.auth"):
                 match = re.search(rb"(?i)\b(critical|fatal|error|warn(?:ing)?)\b", raw)
                 level = match[1].decode("ascii").lower() if match else "info"
                 severity = {"fatal": "critical", "warn": "warning"}.get(level, level)
+                sqli = source == "linux.app" and bool(SQLI_PATTERN.search(raw))
                 row = dict(
                     observed_at_utc=datetime.now(UTC).isoformat(),
-                    event_type=source + ".entry",
+                    event_type="app.sql_signal" if sqli else source + ".entry",
                     severity=severity,
                     message=source + " " + severity + " entry",
-                    attributes={"time_basis": "collector"},
+                    attributes={
+                        "time_basis": "collector",
+                        "signal_class": "sql_pattern",
+                    }
+                    if sqli
+                    else {"time_basis": "collector"},
                 )
             else:
                 row = parse(raw, fixture)
