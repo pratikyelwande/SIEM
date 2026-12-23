@@ -2,6 +2,7 @@ from accounts import views as accounts
 from advisories import views as advisory
 from agents import health, monitor
 from agents import views as agents
+from detection import findings as unified_findings
 from django.urls import include, path
 from incidents import brief, overview
 from incidents import views as review
@@ -21,6 +22,7 @@ routes = [
     path("network/", include("network.urls")),
     path("incidents/<uuid:pk>/investigations/", investigations),
     path("scoring-jobs/", review.jobs),
+    path("findings/", unified_findings.findings),
     path("alerts/", review.alerts),
     path("alerts/<uuid:pk>/", review.alert),
     path("incidents/", review.incidents),

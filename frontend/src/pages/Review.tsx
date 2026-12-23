@@ -660,9 +660,18 @@ export default function Review({ screen }: { screen: Screen }) {
                 <p>
                   {t.action} {t.decision.replace("_", " ")}{" "}
                   {t.alert_id && (
-                    <Link className={link} to={"/alerts/" + t.alert_id}>
-                      View evidence
-                    </Link>
+                    <>
+                      <Link className={link} to={"/alerts/" + t.alert_id}>
+                        View evidence
+                      </Link>
+                      {" · "}
+                      <Link
+                        className={link}
+                        to={"/analyst/" + result.data.id + "?alert=" + t.alert_id}
+                      >
+                        Ask AI Analyst
+                      </Link>
+                    </>
                   )}
                 </p>
                 {t.note && <p className="break-words">{t.note}</p>}

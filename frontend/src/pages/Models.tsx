@@ -141,6 +141,12 @@ function Comparison({ model }: { model: Version }) {
                   {m.rule_false_alerts} · Rule macro F1 {percent(m.rule_f1)}.
                   Candidate flags {m.predicted_alerts} · False alerts{" "}
                   {m.false_alerts}.
+                  {m.detection_delay_seconds != null &&
+                    ` Median detection window ${m.detection_delay_seconds.toFixed(1)} s.`}
+                  {m.eval_cpu_ms !== undefined &&
+                    ` Eval CPU ${m.eval_cpu_ms.toFixed(1)} ms`}
+                  {m.max_rss_kib !== undefined &&
+                    ` · Peak RSS ${(m.max_rss_kib / 1024).toFixed(1)} MiB`}
                 </p>
               )}
               {(["confirmed", "false_positive"] as const).map((label) => {

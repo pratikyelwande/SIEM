@@ -247,27 +247,57 @@ export default function Identity({
                   </Link>
                 </div>
               )}
-              <details>
-                <summary className="cursor-pointer text-teal-300">
-                  VPN connection
-                </summary>
-                <p className="mt-2">
+              <section
+                aria-label="VPN connection"
+                className="rounded-lg border border-zinc-800 p-3 space-y-2"
+              >
+                <h3 className="font-medium text-teal-300">VPN connection</h3>
+                <p>
                   OpenVPN · {r.vpn?.state ?? "No approved profile reading"} ·{" "}
                   {date(r.observed)}
                 </p>
                 <p className="break-all">
                   Tunnel addresses · {r.vpn?.addresses.join(", ") || "Unknown"}
                 </p>
+                {item.vpn_transition && (
+                  <div className="border-t border-zinc-800 pt-2 space-y-1 text-xs">
+                    <p>
+                      Transition · {item.vpn_transition.before_state} (
+                      {date(item.vpn_transition.before_observed)}) →{" "}
+                      {item.vpn_transition.after_state} (
+                      {date(item.vpn_transition.after_observed)})
+                    </p>
+                    {(["ipv4", "ipv6"] as const).map((fam) => {
+                      const before = item.vpn_transition!.before_public[fam];
+                      const after = item.vpn_transition!.after_public[fam];
+                      const fmt = (entry: typeof before) => {
+                        const s = egressState(entry);
+                        const val = s === "Current" ? entry.address : s;
+                        return (
+                          val +
+                          (entry.checked ? " · " + date(entry.checked) : "")
+                        );
+                      };
+                      return (
+                        <p key={fam} className="break-all text-zinc-300">
+                          Observed public egress {fam.toUpperCase()} · Before:{" "}
+                          {fmt(before)} → After: {fmt(after)}
+                        </p>
+                      );
+                    })}
+                  </div>
+                )}
                 <p className="text-zinc-400">
-                  LAN addresses and public egress are separate observations.
-                  Split routing may leave egress unchanged. Compare dated
-                  readings in Identity history.
+                  LAN addresses and public egress are separate observations. A
+                  split tunnel may leave public egress unchanged, and a VPN does
+                  not change the Wi-Fi IP. Compare dated readings in Identity
+                  history.
                 </p>
                 {item.can_manage && (
                   <>
                     <button
                       type="button"
-                      className="border border-zinc-800 text-zinc-500 rounded-md px-3 py-1 mt-3"
+                      className="border border-zinc-800 text-zinc-500 rounded-md px-3 py-1"
                       disabled
                     >
                       Open native VPN controls
@@ -280,7 +310,7 @@ export default function Identity({
                     </p>
                   </>
                 )}
-              </details>
+              </section>
             </div>
           )}
         </>

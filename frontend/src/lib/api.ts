@@ -465,6 +465,16 @@ const snapshot = z.object({
   first: z.record(egress),
   last: z.record(egress),
 });
+const vpnTransition = z.object({
+  before_observed: when,
+  before_state: z.enum(["connected", "disconnected", "unknown"]),
+  before_addresses: z.array(z.string()).max(16),
+  before_public: z.object({ ipv4: egress, ipv6: egress }),
+  after_observed: when,
+  after_state: z.enum(["connected", "disconnected", "unknown"]),
+  after_addresses: z.array(z.string()).max(16),
+  after_public: z.object({ ipv4: egress, ipv6: egress }),
+});
 const networkInterface = z.object({
   id: uuid,
   agent_id: uuid,
@@ -474,6 +484,7 @@ const networkInterface = z.object({
   source: z.enum(["fixture", "linux.network"]),
   can_manage: z.boolean(),
   first_mac: z.string().nullable(),
+  vpn_transition: vpnTransition.nullish(),
   original: snapshot,
   baseline: snapshot,
   current: snapshot,
@@ -917,6 +928,9 @@ const evaluation = z.object({
   rule_f1: ratio.optional(),
   rule_false_alerts: counter.optional(),
   predicted_alerts: counter.optional(),
+  detection_delay_seconds: real.nullable().optional(),
+  eval_cpu_ms: real.optional(),
+  max_rss_kib: counter.optional(),
   recall: ratio,
   fpr: ratio,
   average_precision: ratio,

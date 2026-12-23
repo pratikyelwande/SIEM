@@ -200,3 +200,33 @@ class Inventory(TestCase):
         text = self.browser.get(detail).content.decode()
         for value in ("Example", "Fixture Linux", "2.7"):
             self.assertNotIn(value, text)
+
+    def test_cpe_parsing_validation_and_masking(self):
+        xml = sample().replace(
+            b'<service name="ssh"/>',
+            b'<service name="ssh" product="OpenSSH" version="8.9"><cpe>cpe:/a:openbsd:openssh:8.9</cpe><cpe>cpe:2.3:a:openbsd:openssh:8.9:*:*:*:*:*:*:*</cpe></service>',
+        )
+        self.assertEqual(
+            self.upload(
+                xml.replace(
+                    b"cpe:/a:openbsd:openssh:8.9",
+                    b"cpe:/invalid bad value",
+                )
+            ).status_code,
+            400,
+        )
+        r = self.upload(xml).json()["reports"][0]
+        detail = self.path + r["id"] + "/"
+        row = self.browser.get(detail).json()
+        self.assertEqual(
+            row["results"][0]["after"]["cpes"],
+            [
+                "cpe:/a:openbsd:openssh:8.9",
+                "cpe:2.3:a:openbsd:openssh:8.9:*:*:*:*:*:*:*",
+            ],
+        )
+        self.member.role = "analyst"
+        self.member.save()
+        masked = self.browser.get(detail).json()
+        self.assertEqual(masked["results"][0]["after"]["cpes"], [])
+        self.assertNotIn("openssh", str(masked).lower())

@@ -3,6 +3,17 @@ from detection.queue import RULE
 
 from .models import Activity, Alert, Incident
 
+OPS_DETECTORS = frozenset(
+    {
+        "service_open",
+        "cpu_spike",
+        "cpu_sustained",
+        "memory_spike",
+        "memory_sustained",
+        "application_signal",
+    }
+)
+
 
 def correlate(job):
     """Called once under the scoring lease and transaction, never by the browser."""
@@ -12,11 +23,25 @@ def correlate(job):
     bucket = job.observed.replace(
         minute=job.observed.minute // 30 * 30, second=0, microsecond=0
     )
-    incident, created = Incident.objects.select_for_update().get_or_create(
-        stream=job.stream,
-        bucket=bucket,
-        defaults={"severity": "high" if job.stream.detector == RULE else "medium"},
-    )
+    incident = None
+    created = False
+    if job.stream.detector in OPS_DETECTORS:
+        incident = (
+            Incident.objects.select_for_update()
+            .filter(
+                stream__agent=job.stream.agent,
+                stream__detector__in=OPS_DETECTORS,
+                bucket=bucket,
+            )
+            .order_by("created", "pk")
+            .first()
+        )
+    if incident is None:
+        incident, created = Incident.objects.select_for_update().get_or_create(
+            stream=job.stream,
+            bucket=bucket,
+            defaults={"severity": "high" if job.stream.detector == RULE else "medium"},
+        )
     alert = Alert.objects.create(incident=incident, detection=job)
     action = "created" if created else "correlated"
     if incident.status == Incident.Status.RESOLVED:

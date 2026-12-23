@@ -50,6 +50,7 @@ const value = z
     service: z.string().nullable(),
     product: z.string().nullable(),
     version: z.string().nullable(),
+    cpes: z.array(z.string()).max(4).optional(),
   })
   .nullable();
 const observation = z.object({

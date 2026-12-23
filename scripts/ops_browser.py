@@ -97,7 +97,7 @@ def immediate(page, vm, state):
 
 def test(page):
     def link(label):
-        page.get_by_role("link", name=label, exact=True).click()
+        page.get_by_role("link", name=label, exact=True).first.click()
 
     def see(text):
         page.get_by_text(text, exact=True).filter(visible=True).first.wait_for()
@@ -177,13 +177,16 @@ def test(page):
         "PASS packet simulation, route gaps, keyboard map, scoped finding and cited review"
     )
     if os.getenv("SIEM_OPS_INCIDENTS") == "yes":
-        rows = page.request.get("/api/v1/incidents/").json()["results"]
+        alert_rows = page.request.get("/api/v1/alerts/").json()["results"]
         for kind in ("service_open", "memory_sustained", "cpu_spike"):
-            incident = next(
-                x for x in rows if x["agent_id"] == vm["id"] and x["detector"] == kind
+            alert_row = next(
+                x
+                for x in alert_rows
+                if x["job"]["agent_id"] == vm["id"] and x["job"]["detector"] == kind
             )
-            page.goto("/incidents/" + incident["id"])
-            link("Ask AI Analyst")
+            page.goto(
+                "/analyst/" + alert_row["incident_id"] + "?alert=" + alert_row["id"]
+            )
             see("Evidence only")
             see("Verify next")
             see("Insufficient evidence for a CVE match.")
@@ -196,13 +199,15 @@ def test(page):
                 )
             link("E1 · Event evidence")
             link("Review incident")
+        page.goto("/findings")
+        see("Findings")
         page.goto("/agents/" + vm["id"] + "/health")
         see("Configure monitoring")
         print(
             "PASS resource and service incidents, cited evidence, version abstention and monitoring"
         )
     page.goto("/host")
-    page.get_by_text("VPN connection", exact=True).click()
+    page.get_by_role("heading", name="VPN connection", exact=True).wait_for()
     assert page.get_by_role("button", name="Open native VPN controls").is_disabled()
     link("Plan MAC change")
     page.get_by_label("Requested MAC").wait_for()

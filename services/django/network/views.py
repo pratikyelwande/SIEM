@@ -94,6 +94,53 @@ class Inventory(Page):
     interface_id = serializers.UUIDField(required=False)
 
 
+def vpn_transition(row, allowed):
+    """Pair current VPN status with the most recent differing approved VPN reading."""
+    current = row.current
+    vpn = current.identity.get("vpn") if current else None
+    if not vpn:
+        return None
+    prior = None
+    for item in row.history.filter(
+        observed__lt=current.observed, identity__has_key="vpn"
+    ).order_by("-observed")[:50]:
+        prev_vpn = item.identity.get("vpn")
+        if prev_vpn and prev_vpn["state"] != vpn["state"]:
+            prior = item
+            break
+    if not prior:
+        return None
+    prev_vpn = prior.identity["vpn"]
+    return dict(
+        before_observed=prior.observed,
+        before_state=prev_vpn["state"],
+        before_addresses=[masked(a, allowed) for a in prev_vpn["addresses"]],
+        before_public=egress({k: prior.identity[k] for k in FAMILIES}, allowed),
+        after_observed=current.observed,
+        after_state=vpn["state"],
+        after_addresses=[masked(a, allowed) for a in vpn["addresses"]],
+        after_public=egress({k: current.identity[k] for k in FAMILIES}, allowed),
+    )
+
+
+def render_interface(row, admins):
+    allowed = row.agent.workspace_id in admins
+    return dict(
+        id=row.pk,
+        agent_id=row.agent_id,
+        agent_name=row.agent.name,
+        workspace_id=row.agent.workspace_id,
+        name=row.name,
+        source=row.source,
+        can_manage=allowed,
+        first_mac=masked(row.first_mac, allowed),
+        vpn_transition=vpn_transition(row, allowed),
+        original=snapshot(row.original, allowed),
+        baseline=snapshot(row.baseline, allowed),
+        current=snapshot(row.current, allowed),
+    )
+
+
 @never_cache
 @api_view(["GET"])
 def inventory(request):
@@ -124,23 +171,7 @@ def inventory(request):
         )
     )
 
-    def render(row):
-        allowed = row.agent.workspace_id in admins
-        return dict(
-            id=row.pk,
-            agent_id=row.agent_id,
-            agent_name=row.agent.name,
-            workspace_id=row.agent.workspace_id,
-            name=row.name,
-            source=row.source,
-            can_manage=allowed,
-            first_mac=masked(row.first_mac, allowed),
-            original=snapshot(row.original, allowed),
-            baseline=snapshot(row.baseline, allowed),
-            current=snapshot(row.current, allowed),
-        )
-
-    return Response(page_data(request, rows, render))
+    return Response(page_data(request, rows, lambda row: render_interface(row, admins)))
 
 
 def observation(row, allowed):

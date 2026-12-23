@@ -48,20 +48,94 @@ export default function Topology({ ws }: { ws: number }) {
                 {date(r.route.at)} · {r.route.status} · Gateway{" "}
                 {r.snapshot.gateways.join(", ") || "unknown"}
               </small>
-              <ol
-                className={list ? "space-y-2" : "row"}
-                aria-label="Observed hops"
-              >
-                {r.route.hops.map((h) => (
-                  <li
-                    key={h.ttl}
-                    className="border border-zinc-700 p-2 rounded-md break-all"
-                  >
-                    Hop {h.ttl} · {h.address ?? "No reply"}{" "}
-                    {h.rtt_ms !== null && " · " + h.rtt_ms + " ms"}
+              {list ? (
+                <ol className="space-y-2" aria-label="Observed hops">
+                  <li className="border border-zinc-700 p-2 rounded-md break-all">
+                    Source · {agent} · Gateway{" "}
+                    {r.snapshot.gateways.join(", ") || "unknown"}
                   </li>
-                ))}
-              </ol>
+                  {r.route.hops.map((h) => (
+                    <li
+                      key={h.ttl}
+                      className={
+                        "p-2 rounded-md break-all border " +
+                        (h.address
+                          ? "border-zinc-700"
+                          : "border-dashed border-amber-400/70")
+                      }
+                    >
+                      Hop {h.ttl} · {h.address ?? "No reply"}{" "}
+                      {h.rtt_ms !== null && " · " + h.rtt_ms + " ms"}
+                    </li>
+                  ))}
+                  <li className="border border-teal-700/70 p-2 rounded-md break-all">
+                    Destination · {r.route.destination}
+                  </li>
+                </ol>
+              ) : (
+                <div
+                  className="flex flex-wrap items-center gap-2"
+                  role="region"
+                  aria-label="Route mini-map"
+                >
+                  <div className="border border-teal-700/70 p-2 rounded-md break-all">
+                    <small className="block text-zinc-400">Source</small>
+                    <span>{agent}</span>
+                    {r.snapshot.gateways.length > 0 && (
+                      <small className="block text-zinc-400">
+                        Gateway {r.snapshot.gateways.join(", ")}
+                      </small>
+                    )}
+                  </div>
+                  {r.route.hops.map((h, idx) => {
+                    const prev = r.route!.hops[idx - 1];
+                    const linked =
+                      h.address !== null &&
+                      (idx === 0 || (prev && prev.address !== null));
+                    return (
+                      <div key={h.ttl} className="flex items-center gap-2">
+                        {linked ? (
+                          <span aria-hidden className="text-teal-400">
+                            →
+                          </span>
+                        ) : (
+                          <span
+                            aria-label="No inferred edge across gap"
+                            className="text-amber-400 text-xs"
+                          >
+                            ⋮
+                          </span>
+                        )}
+                        <div
+                          className={
+                            "p-2 rounded-md break-all border " +
+                            (h.address
+                              ? "border-zinc-700"
+                              : "border-dashed border-amber-400/70")
+                          }
+                        >
+                          <small className="block text-zinc-400">
+                            Hop {h.ttl}
+                          </small>
+                          <span>{h.address ?? "No reply"}</span>
+                          {h.rtt_ms !== null && (
+                            <small className="block text-zinc-400">
+                              {h.rtt_ms} ms
+                            </small>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                  <span aria-hidden className="text-zinc-500 text-xs">
+                    {r.route.status === "reached" ? "→" : "⋮"}
+                  </span>
+                  <div className="border border-teal-700/70 p-2 rounded-md break-all">
+                    <small className="block text-zinc-400">Destination</small>
+                    <span>{r.route.destination}</span>
+                  </div>
+                </div>
+              )}
               <Link to={path + "&view=route&event_id=" + r.event_id}>
                 Route history
               </Link>

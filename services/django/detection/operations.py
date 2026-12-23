@@ -271,13 +271,28 @@ def application():
         observed__lte=when,
         score=1,
     ).exists()
+    corroborating = list(
+        Delivery.objects.filter(
+            agent=agent,
+            document__source__in=["linux.auth", "linux.app", "fixture"],
+            document__severity__in=["warning", "error", "critical"],
+        )
+        .exclude(pk=delivery.pk)
+        .order_by("-pk")[:8]
+        .values_list("event_id", flat=True)
+    )
     record(
         agent,
         source,
         "application_signal",
         when,
         "Application log flagged possible SQL injection. Impact and affected product are unknown.",
-        dict(signal="application warning", impact="unknown", cooldown=recent),
+        dict(
+            signal="application warning",
+            impact="unknown",
+            cooldown=recent,
+            corroborating=[str(k) for k in corroborating],
+        ),
         delivery=delivery,
         alert=not recent,
         confidence="low",

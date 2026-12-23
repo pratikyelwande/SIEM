@@ -58,6 +58,7 @@ const groups = [
     items: [
       ["/", "Overview", LayoutDashboard],
       ["/events", "Events", FileText],
+      ["/findings", "Findings", Bell],
       ["/alerts", "Alerts", Bell],
       ["/incidents", "Incidents", FolderOpen],
       ["/analyst", "AI Analyst", Sparkles],

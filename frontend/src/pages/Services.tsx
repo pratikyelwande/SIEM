@@ -133,6 +133,9 @@ function Report({ ws, pk, asset }: { ws: number; pk: string; asset: string }) {
                   row.after.service,
                   row.after.product,
                   row.after.version,
+                  row.after.cpes?.length
+                    ? "(" + row.after.cpes.join(", ") + ")"
+                    : "",
                 ]
                   .filter(Boolean)
                   .join(" ")

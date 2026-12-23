@@ -261,6 +261,21 @@ def parse(body):
             for attr in ("product", "version"):
                 if val := label(service, attr, 64):
                     ports[key][attr] = val
+            if service is not None:
+                cpes = []
+                for cpe_node in service.findall("cpe"):
+                    raw_cpe = (cpe_node.text or "").strip()
+                    if (
+                        len(cpes) >= 4
+                        or not raw_cpe
+                        or not re.fullmatch(
+                            r"cpe:(?:/|2\.3:)[aho]:[a-zA-Z0-9._:/~*-]{1,120}", raw_cpe
+                        )
+                    ):
+                        raise ValueError
+                    cpes.append(raw_cpe)
+                if cpes:
+                    ports[key]["cpes"] = sorted(set(cpes))
         records[target] = dict(
             ports=[ports[k] for k in sorted(ports)],
             os_guess=guess,
@@ -451,6 +466,7 @@ def detail(request, workspace, pk):
                     service=safe_service(v["service"], admin),
                     product=v.get("product") if admin else None,
                     version=v.get("version") if admin else None,
+                    cpes=v.get("cpes", []) if admin else [],
                 )
         rows.append(row)
     start = (params["page"] - 1) * 25

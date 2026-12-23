@@ -254,6 +254,33 @@ class NetworkTests(TestCase):
         )
         search.assert_not_called()
 
+    def test_vpn_transition_reports_before_after_egress_and_masks(self):
+        before = deepcopy(self.first)
+        before["identity"]["vpn"] = {"state": "disconnected", "addresses": []}
+        self.assertEqual(self.send(before).status_code, 202)
+        after = deepcopy(self.change)
+        after.update(capture=None, route=None)
+        after["identity"]["vpn"] = {
+            "state": "connected",
+            "addresses": ["10.8.0.6/24"],
+        }
+        after["identity"]["ipv4"]["address"] = "198.51.100.42"
+        self.assertEqual(self.send(after).status_code, 202)
+        item = self.browser.get(BASE + "interfaces/").json()["results"][0]
+        transition = item["vpn_transition"]
+        self.assertEqual(transition["before_state"], "disconnected")
+        self.assertEqual(transition["after_state"], "connected")
+        self.assertEqual(transition["after_addresses"], ["10.8.0.6/24"])
+        self.assertEqual(transition["before_public"]["ipv4"]["address"], "192.0.2.10")
+        self.assertEqual(transition["after_public"]["ipv4"]["address"], "198.51.100.42")
+        self.member.role = "analyst"
+        self.member.save()
+        masked_item = self.browser.get(BASE + "interfaces/").json()["results"][0]
+        t = masked_item["vpn_transition"]
+        self.assertEqual(t["after_addresses"], ["masked"])
+        self.assertEqual(t["before_public"]["ipv4"]["address"], "masked")
+        self.assertEqual(t["after_public"]["ipv4"]["address"], "masked")
+
     @patch("network.search.call")
     def test_failed_partial_or_tampered_search_and_filters(self, search):
         self.pair()

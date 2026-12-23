@@ -2,6 +2,8 @@
 
 import json
 import os
+import resource
+import time
 from datetime import datetime, timedelta
 from statistics import median
 from uuid import UUID
@@ -84,11 +86,30 @@ def candidate(agent, policy, start, end):
         center = median(values)
         summary[metric] = [center, median(abs(x - center) for x in values)]
     # These are reviewed-normal samples. A trigger is a potential false alert.
+    eval_cpu = time.process_time()
+    delays_by_mode = {}
     for key, reference in (("rules", {}), ("candidate", summary)):
-        summary[key] = sum(
-            bool(decide(rows[i], reversed(rows[max(i - 12, 0) : i]), reference)[1])
-            for i in range(split, len(rows))
-        )
+        delays = []
+        triggers = 0
+        for i in range(split, len(rows)):
+            outcome, fired = decide(
+                rows[i], reversed(rows[max(i - 12, 0) : i]), reference
+            )
+            if fired:
+                triggers += 1
+                delays.append(
+                    max(
+                        0.0,
+                        (rows[i].observed - fired[0][3][-1].observed).total_seconds(),
+                    )
+                )
+        summary[key] = triggers
+        delays_by_mode[f"{key}_delay_s"] = round(median(delays), 2) if delays else None
+    cost = dict(
+        **delays_by_mode,
+        eval_cpu_ms=round((time.process_time() - eval_cpu) * 1000, 2),
+        max_rss_kib=resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
+    )
     summary["version"] = digest(
         [
             str(agent.pk),
@@ -105,7 +126,7 @@ def candidate(agent, policy, start, end):
             ],
         ]
     )
-    return summary
+    return summary, cost
 
 
 class Command(BaseCommand):
@@ -136,8 +157,8 @@ class Command(BaseCommand):
             policy.baseline = {}
             action = "baseline.withdraw"
         else:
-            summary = candidate(agent, policy, start, end)
-            self.stdout.write(json.dumps(summary, sort_keys=True))
+            summary, cost = candidate(agent, policy, start, end)
+            self.stdout.write(json.dumps({**summary, **cost}, sort_keys=True))
             if not approve:
                 return
             if approve != summary["version"] or summary["candidate"] > summary["rules"]:

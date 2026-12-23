@@ -1,6 +1,6 @@
 from time import sleep
 
-from advisories.enrichment import refresh
+from advisories.enrichment import refresh, retry_due
 from django.core.management.base import BaseCommand
 from django.db import close_old_connections
 
@@ -30,6 +30,7 @@ class Command(BaseCommand):
                 .values_list("pk", flat=True)[:100]
             ):
                 refresh(key)
+            retry_due(limit=5)
             if total or not watch:
                 self.stdout.write(f"Processed {total} rule tasks")
             if not watch:

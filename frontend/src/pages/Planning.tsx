@@ -100,9 +100,11 @@ export default function Planning({ ws, admin }: Scope) {
               >
                 {kind === "simulation" && (
                   <p className="break-all">
-                    Simulator preview · Original 02:00:00:00:09:10,
-                    10.203.0.10/24 → proposed 02:00:00:00:09:11, 10.203.0.11/24
-                    → restore original. No physical interface change.
+                    Simulator preview (in-memory MAC and LAN IP test) · MAC
+                    original 02:00:00:00:09:10 → proposed 02:00:00:00:09:11 →
+                    restore original · LAN IP original 10.203.0.10/24 → proposed
+                    10.203.0.11/24 → restore original. No physical interface
+                    change.
                   </p>
                 )}
                 <div className="row">

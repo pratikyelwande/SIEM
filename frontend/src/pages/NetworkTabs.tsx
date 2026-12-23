@@ -81,7 +81,34 @@ export default function NetworkTabs({
       ) : view === "planning" ? (
         <Planning key={ws} {...props} />
       ) : view === "services" || (view === "assets" && admin) ? (
-        <Services key={ws + view} {...props} approving={view === "assets"} />
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_20rem] items-start">
+          <Services key={ws + view} {...props} approving={view === "assets"} />
+          {view === "services" && (
+            <aside className="space-y-4" aria-label="Assessment companions">
+              <div className="panel">
+                <h3>Route Hops &amp; Packet Flow</h3>
+                <small>
+                  Read-only observations and synthetic timelines beside this
+                  assessment. No scans or captures run from the browser.
+                </small>
+                <div className="flex flex-col gap-2">
+                  <Link to={"/network?workspace=" + ws + "&view=route"}>
+                    Route hops
+                  </Link>
+                  <Link to={"/network?workspace=" + ws + "&view=capture"}>
+                    Packet flow history
+                  </Link>
+                  <Link to={"/network?workspace=" + ws + "&view=map"}>
+                    Network map
+                  </Link>
+                  <Link to={"/network?workspace=" + ws + "&view=simulator"}>
+                    Packet simulator
+                  </Link>
+                </div>
+              </div>
+            </aside>
+          )}
+        </div>
       ) : (
         <p>View unavailable.</p>
       )}

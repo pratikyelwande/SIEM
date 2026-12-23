@@ -29,6 +29,7 @@ class Citation(models.Model):
     action = models.TextField(blank=True)
     updated = models.DateTimeField()
     digest = models.CharField(max_length=64)
+    affected = models.JSONField(default=list)
 
     class Meta:
         constraints = [
