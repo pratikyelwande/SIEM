@@ -277,3 +277,82 @@ SIEM_DISPOSABLE_TEST=yes SIEM_PHASE12_TEST=yes python scripts/smoke_replay.py
 ```
 
 Inspect [network retention](network.md#phase-12e--findings-and-retention) before collecting personal data. For rollback, stop the schedule worker and application writers, preserve the local journal and both stores, and restore a matching backup into an isolated database with the earlier application. Do not reverse migrations against evidence. No version of this runbook requires public access, model promotion or a network configuration change.
+
+## Network operations operator runbook
+
+Use `feat/siem-network-ops-v1` in a separate worktree branched from verified Phase 12 commit `b209174738101750652ae0eed17ac932ddb407b2`. Leave `~/Downloads/SIEM` (`ai-siem-v3-expanded`) and any pre-existing agent state or legacy services untouched. On Jarvis, the isolated development stack uses its own PostgreSQL 16 Unix socket (`15445`, database `ops_dev`, role `ops_app`), Django on `127.0.0.1:18014`, Vite on `127.0.0.1:5187`, the bounded background worker (`monitor_ops --watch`), and optional OpenSearch on `127.0.0.1:19214`.
+
+### Configuration and migrations
+
+- Pin the SIEM server's existing enrolled UUID via `SIEM_HOST_AGENT_ID` in the backend environment only (empty by default; never inferred from IP or hostname). Do not issue a second identity for Jarvis.
+- Public egress checks stay disabled unless explicitly enabled locally. OpenVPN status is read-only and requires a preconfigured, approved profile; browser controls never elevate privileges, connect/disconnect VPNs, run scans, or alter MAC/IP settings.
+- Seven additive migrations apply after the 30 Phase 12 baseline migrations (37 total): `advisories.0002_citation_freshness`, `agents.0003_monitoring`, `agents.0004_baseline_review`, `detection.0002_monitoring`, `incidents.0002_reviewed_outcomes`, `network.0006_assessment_context`, and `network.0007_requested_profile`.
+
+### Startup and worker commands
+
+With the isolated environment sourced (`source .local/env` on Jarvis), verify database checks and manage the loopback services via `.local/ops` (which uses transient `systemd-run --user` units `siemops-{pg,web,ui,worker,search}`):
+
+```sh
+python services/django/manage.py check
+python services/django/manage.py migrate --check
+.local/ops start          # starts pg, web, ui, worker (search stays off)
+.local/ops status
+.local/ops start search   # optional: loopback OpenSearch (-Xms256m -Xmx256m)
+.local/ops stop search    # stop search when indexed flows/events are not needed
+```
+
+Equivalently, run the background worker directly outside web requests:
+
+```sh
+python services/django/manage.py monitor_ops --watch
+```
+
+### Operational commands
+
+```sh
+# Fixture monitoring replay (rolls back without --fixture-agent)
+SIEM_DISPOSABLE_TEST=yes python services/django/manage.py ops_fixture --workspace-id 1 --interval 60
+SIEM_DISPOSABLE_TEST=yes python services/django/manage.py ops_fixture --workspace-id 1 --fixture-agent "$VM_UUID" --interval 300
+
+# Offline advisory enrichment and explicit public citation refresh (offline by default)
+python services/django/manage.py enrich_ops --workspace-id 1
+python services/django/manage.py refresh_citation --source osv --workspace-id 1 --cve CVE-XXXX-YYYY
+# Add --allow-public-refresh only when approved for minimal product/package identifiers
+
+# Reviewed host baseline inspection, approval, or withdrawal back to rules
+python services/django/manage.py review_baseline --workspace-id 1 --agent-id "$AGENT_UUID" --start "$START_ISO" --end "$END_ISO"
+python services/django/manage.py review_baseline --workspace-id 1 --agent-id "$AGENT_UUID" --approve "$VERSION"
+python services/django/manage.py review_baseline --workspace-id 1 --agent-id "$AGENT_UUID" --withdraw "$VERSION"
+```
+
+Local scheduling (`python -m python_agent.schedule`) and immediate simulator approval (`python -m python_agent.lab`) keep their existing local confirmation prompts and fixed simulator bounds described in [lab.md](lab.md#phase-12d--maintenance-and-scheduling). Model training stays off by default, uses `time-host-frozen-v2` (whole-machine holdout plus rule comparison), and requires human review plus pinned reload for any promotion or rollback; see [learning.md](learning.md#data-and-model-card).
+
+### Verification and backup/restore
+
+```sh
+# Read-only Jarvis interface comparison against ip/nmcli (egress disabled)
+SIEM_VERIFY_HOST=yes SIEM_TEST_LOGIN=.local/login.txt IFACE="$IFACE" python scripts/verify_ops_host.py
+
+# Disposable end-to-end Playwright suite (enable optional flags as needed)
+SIEM_DISPOSABLE_TEST=yes SIEM_TEST_LOGIN=.local/login.txt SIEM_UI_PORT=5187 python scripts/ops_browser.py
+# Optional flags: SIEM_OPS_INCIDENTS=yes SIEM_OPS_FLOWS=yes SIEM_OPS_SIMULATION=yes SIEM_OPS_IMMEDIATE=yes SIEM_FIXTURE_STATE=.local/vm
+
+# Backup and full-table hash verification into a fresh isolated restore database
+SIEM_DISPOSABLE_TEST=yes bash scripts/check_ops_restore.sh
+
+# Search-on latency/memory rehearsal (starts and stops siemops-search automatically)
+.local/search-test
+```
+
+### Final demo walkthrough
+
+1. Open `/host` (**Host & Network**) to inspect Jarvis's live read-only identity card with the pre-existing UUID and public egress disabled.
+2. Open `/agents` and select **Fixture · Linux VM** (labeled fixture) to inspect monitoring interval, endpoint log queue, index/scoring stages, and thresholds.
+3. Open **Network → Asset approvals → Services**, import the second authorized synthetic report, and confirm the newly open port, confirmed closure, unobserved port, and duplicate rejection.
+4. Open **Network map** (and **Packet simulator** / **Flow history** when search is on), follow **Open service alerts → Inspect evidence → Review service incident → Ask AI Analyst** to inspect cited evidence-only guidance and missing-version CVE abstention.
+5. Trigger or inspect a fixture resource anomaly (`cpu_spike` / `memory_sustained`), open the incident timeline, and review its cited evidence-only explanation.
+6. Separately open **VPN connection** on `/host` (showing read-only prerequisites) and **Change planning** / **Lab** to preview **Plan MAC change** and **Schedule MAC simulation** on the fixture VM. No live interface change or external probe is needed.
+
+### Safety and rollback
+
+Keep all dev servers on loopback. Never commit secrets, dumps, agent state, or raw captures. To roll back, stop `siemops-worker`, `siemops-ui`, `siemops-web`, and optional `siemops-search`, keep `.local/pgdata` and `.local/ops-backup.*`, and restore the verified dump into an isolated database alongside the previous commit (`b209174`). Do not reverse migrations over evidence.
