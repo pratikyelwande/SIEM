@@ -888,9 +888,36 @@ paths:
   /network/workspaces/{workspace}/windows/:
     parameters: [{$ref: '#/components/parameters/Workspace'}]
     get:
-      parameters: [{$ref: '#/components/parameters/Page'}]
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {in: query, name: interface, schema: {type: string, format: uuid}}
       responses:
-        '200': {description: Paged windows with restricted reason and owner}
+        '200':
+          description: Windows for the selected interface. Only admins receive reasons, owners, requested values and observed MAC evidence.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [count, results]
+                properties:
+                  count: {type: integer, minimum: 0}
+                  results:
+                    type: array
+                    maxItems: 25
+                    items:
+                      type: object
+                      required: [id, interface, kind, start, end, owner, reason, requested, readings]
+                      properties:
+                        readings:
+                          type: object
+                          nullable: true
+                          required: [previous, previous_at, latest, latest_at, matched_at]
+                          properties:
+                            previous: {type: string, nullable: true}
+                            previous_at: {type: string, format: date-time, nullable: true}
+                            latest: {type: string, nullable: true}
+                            latest_at: {type: string, format: date-time, nullable: true}
+                            matched_at: {type: string, format: date-time, nullable: true}
     post:
       security: [{session: [], csrf: []}]
       requestBody:

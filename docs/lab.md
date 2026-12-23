@@ -4,6 +4,18 @@ Use the simulation on your Linux machine. It needs one enrolled agent and a loca
 
 ## Request a simulation
 
+For **one in-memory cycle**, select **Open simulator** on the chosen host or agent. Check the preview, acknowledge the test and click **Request test**. Before the 15-minute deadline, use a local terminal on that enrolled machine. Set `STATE` to its existing private state directory and use the UUID shown on the pending request.
+
+```sh
+cd ~/Downloads/SIEM-network-ops
+export STATE="$PWD/.local/vm"  # Only for the enrolled disposable VM fixture
+.venv/bin/python -m python_agent.lab --state "$STATE" --request "${REQUEST:?Set the matching request UUID}" --simulate-once
+```
+
+The command previews the immutable request. Check its agent, scope and expiry before typing the exact confirmation. It accepts only one fixed simulator cycle at an interactive terminal. Existing private policies are still checked. A missing state directory, other backend, changed profile, conflicting policy or expired deadline stops the test. The command copied from the dashboard uses `python` with the project environment active. For Jarvis, its separate state in this development worktree is `.local/jarvis`. Never copy credentials between agent directories. The static profile has its own MAC and IPv4 values, independent of all maintenance requests.
+
+### Explicit file policy and multi-cycle approval
+
 1. Follow [native setup](native.md) for the expanded branch. Apply the migrations to the development database with `python services/django/manage.py migrate --noinput`. Enroll an unprivileged test agent. Keep the agent state private and use HTTPS for any connection outside loopback.
 2. In **Agents → Lab tests**, select **In-memory simulation**. Check the UUID, original and proposed settings, acknowledge the risk and select **Request test**. One cycle is the default. The maximum is three, with 5 to 30 seconds between the previous receipt and the next start. A request expires 15 minutes after creation.
 3. An independent local step is required for each request. On the enrolled machine, set `STATE` to the enrollment directory and `REQUEST` to the request UUID. Run the preview from the repository root. This records a dry run only.

@@ -241,8 +241,44 @@ class Planning(TestCase):
             self.assertEqual(tests.NetworkTests.send(self, data).status_code, 202)
             self.i.refresh_from_db()
             self.assertEqual(self.i.current.change.windows.count(), n)
+            with patch(
+                "network.planning.timezone.now", return_value=now + timedelta(seconds=5)
+            ):
+                (window,) = self.browser.get(
+                    path + "?interface=" + str(self.i.pk)
+                ).json()["results"]
+            readings = window["readings"]
+            self.assertEqual(readings["previous"], self.first["identity"]["mac"])
+            self.assertEqual(readings["latest"], mac)
+            self.assertEqual(bool(readings["matched_at"]), bool(n))
+        self.assertEqual(
+            self.browser.get(path + "?interface=" + str(uuid4())).json()["count"], 0
+        )
         self.member.role = "analyst"
         self.member.save()
         self.assertIsNone(self.browser.get(path).json()["results"][0]["requested"])
+        self.assertIsNone(self.browser.get(path).json()["results"][0]["readings"])
         raw = self.browser.get("/api/v1/network/interfaces/").json()
         self.assertNotIn("10.5.0.22", str(raw))
+
+    def test_window_distinguishes_missing_observation_and_same_value(self):
+        path = self.base + "windows/"
+        body = dict(
+            interface=str(self.i.pk),
+            kind="mac",
+            reason="Review",
+            start=self.due.isoformat(),
+            end=(self.due + timedelta(hours=1)).isoformat(),
+            requested=self.first["identity"]["mac"],
+        )
+        self.assertEqual(self.browser.post(path, body, format="json").status_code, 400)
+        body["requested"] = "02-00-00-FF-00-AD"
+        result = self.browser.post(path, body, format="json")
+        self.assertEqual(result.status_code, 201)
+        self.assertEqual(result.json()["requested"], "02:00:00:ff:00:ad")
+        self.assertEqual(self.browser.post(path, body, format="json").status_code, 409)
+        (window,) = self.browser.get(path).json()["results"]
+        self.assertIsNone(window["readings"]["latest_at"])
+        self.assertIsNone(window["readings"]["matched_at"])
+        self.member.delete()
+        self.assertEqual(self.browser.get(path).status_code, 404)

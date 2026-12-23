@@ -7,6 +7,9 @@ from ipaddress import ip_interface, ip_network
 from accounts.models import Audit, Membership
 from agents.auth import AgentKey, locked_agent
 from django.db import transaction
+from django.db.models import OuterRef, Subquery
+from django.db.models.fields.json import KeyTextTransform
+from django.db.models.functions import Greatest
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
@@ -19,7 +22,13 @@ from rest_framework.response import Response
 from python_agent.lab_schema import outcome
 from python_agent.network_schema import MAC
 
-from .models import MaintenanceWindow, NetworkInterface, Occurrence, Schedule
+from .models import (
+    IdentitySnapshot,
+    MaintenanceWindow,
+    NetworkInterface,
+    Occurrence,
+    Schedule,
+)
 from .reports import args, audit, membership
 
 GRACE = timedelta(seconds=30)
@@ -39,7 +48,7 @@ class Window(serializers.Serializer):
         if not requested:
             return data
         if data["kind"] == "mac":
-            value = requested.lower()
+            value = requested.lower().replace("-", ":")
             if (
                 not re.fullmatch(MAC, value)
                 or int(value[:2], 16) & 1
@@ -91,6 +100,30 @@ def interface(workspace, data):
     )
 
 
+def reviewed_windows(rows, now):
+    """Read the actual link, never the isolated simulator profile or a different machine."""
+    opening = Greatest(OuterRef("start"), OuterRef("created"))
+    snapshots = (
+        IdentitySnapshot.objects.filter(
+            interface_id=OuterRef("interface_id"), observed__lte=now
+        )
+        .annotate(mac_value=KeyTextTransform("mac", "identity"))
+        .order_by("-observed")
+    )
+    before = snapshots.filter(observed__lt=opening)
+    during = snapshots.filter(observed__gte=opening, observed__lt=OuterRef("end"))
+    matched = during.filter(
+        change__windows=OuterRef("pk"), mac_value=OuterRef("requested")
+    )
+    return rows.annotate(
+        previous_mac=Subquery(before.values("mac_value")[:1]),
+        previous_at=Subquery(before.values("observed")[:1]),
+        observed_mac=Subquery(during.values("mac_value")[:1]),
+        observed_at=Subquery(during.values("observed")[:1]),
+        matched_at=Subquery(matched.values("observed")[:1]),
+    )
+
+
 def window_data(w, admin):
     return dict(
         id=w.pk,
@@ -101,6 +134,15 @@ def window_data(w, admin):
         owner=w.owner_id if admin else None,
         reason=w.reason if admin else None,
         requested=w.requested if admin else None,
+        readings=dict(
+            previous=w.previous_mac,
+            previous_at=w.previous_at,
+            latest=w.observed_mac,
+            latest_at=w.observed_at,
+            matched_at=w.matched_at,
+        )
+        if admin and w.kind == "mac" and hasattr(w, "matched_at")
+        else None,
     )
 
 
@@ -113,9 +155,25 @@ def windows(request, workspace):
         rows = MaintenanceWindow.objects.filter(
             interface__agent__workspace_id=workspace
         ).order_by("-start", "pk")
+        if "interface" in request.query_params:
+            key = serializers.UUIDField().run_validation(
+                request.query_params["interface"]
+            )
+            rows = rows.filter(interface_id=key)
+        if admin:
+            rows = reviewed_windows(rows, timezone.now())
         return Response(page_data(request, rows, lambda w: window_data(w, admin)))
     data = args(Window, request.data)
     i = interface(workspace, data)
+    if (
+        data["kind"] == "mac"
+        and data.get("requested")
+        and i.current
+        and data["requested"] == i.current.identity.get("mac")
+    ):
+        raise ValidationError(
+            "This is already the last observed MAC. Choose a different requested value."
+        )
     if data["end"] <= max(timezone.now(), data["start"]):
         raise ValidationError("End must be in the future and after the start.")
     if MaintenanceWindow.objects.filter(
