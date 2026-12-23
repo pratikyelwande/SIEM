@@ -242,6 +242,7 @@ class ServiceReport(models.Model):
 
 
 class MaintenanceWindow(models.Model):
+    requested = models.CharField(max_length=64, blank=True)
     id = models.UUIDField(primary_key=True, default=uuid4)
     interface = models.ForeignKey(NetworkInterface, on_delete=models.PROTECT)
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)

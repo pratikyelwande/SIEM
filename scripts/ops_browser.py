@@ -2,6 +2,9 @@
 
 import os
 import shutil
+import sqlite3
+import subprocess
+import sys
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -100,6 +103,63 @@ def test(page):
         print(
             "PASS resource and service incidents, cited evidence, version abstention and monitoring"
         )
+    page.goto("/host")
+    page.get_by_text("VPN connection", exact=True).click()
+    assert page.get_by_role("button", name="Open native VPN controls").is_disabled()
+    link("Plan MAC change")
+    page.get_by_label("Requested MAC").wait_for()
+    page.goto("/agents/" + vm["id"] + "/health")
+    link("Schedule MAC simulation")
+    page.get_by_text("Simulator preview", exact=False).wait_for()
+    assert page.get_by_label("Activity", exact=True).input_value() == "simulation"
+    target = page.locator('select[name="interface"] option:checked').inner_text()
+    assert target.startswith(vm["name"]) and target.endswith(" · fixture")
+    if os.getenv("SIEM_OPS_SIMULATION") == "yes":
+        state = Path(os.environ["SIEM_FIXTURE_STATE"]).resolve(strict=True)
+        with sqlite3.connect(
+            (state / "state.sqlite3").as_uri() + "?mode=ro", uri=True
+        ) as db:
+            settings = dict(
+                db.execute(
+                    "SELECT key,value FROM settings WHERE key IN ('id','origin')"
+                )
+            )
+        if settings["id"] != vm["id"] or not settings["origin"].startswith(
+            "http://127.0.0.1:"
+        ):
+            raise ValueError("Only the local disposable VM fixture is permitted")
+        start = page.evaluate(
+            "() => {const d=new Date(Date.now()+8000);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,19)}"
+        )
+        page.get_by_label("Start", exact=True).fill(start)
+        with page.expect_response(
+            lambda r: r.url.endswith("/schedules/") and r.request.method == "POST"
+        ) as res:
+            page.get_by_role("button", name="Propose schedule").click()
+        assert res.value.ok
+        key = res.value.json()["id"]
+        cmd = [
+            sys.executable,
+            "-m",
+            "python_agent.schedule",
+            "--state",
+            str(state),
+            "--schedule",
+            key,
+        ]
+        subprocess.run(
+            [*cmd, "--approve", "--watch"],
+            input=key + "\n",
+            text=True,
+            timeout=60,
+            check=True,
+            stdout=subprocess.DEVNULL,
+        )
+        subprocess.run(cmd, timeout=20, check=True, stdout=subprocess.DEVNULL)
+        page.reload()
+        see("Simulation only · rollback verified · Physical restoration unknown")
+        print("PASS scheduled VM fixture simulation, rollback and restart")
+    print("PASS VPN prerequisites, planned window and pinned simulator preview")
     page.get_by_role("button", name="Sign out").click()
     page.get_by_role("button", name="Sign in", exact=True).wait_for()
 

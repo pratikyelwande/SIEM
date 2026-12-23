@@ -162,6 +162,16 @@ def validate(data):
             )
         )
         required += " scopes"
+    if "vpn" in identity:
+        vpn = identity["vpn"]
+        fields(vpn, "state addresses")
+        check(vpn["state"] in ("connected", "disconnected", "unknown"))
+        addresses(vpn["addresses"], True)
+        check(
+            len(vpn["addresses"]) <= 16
+            and (vpn["state"] == "connected" or not vpn["addresses"])
+        )
+        required += " vpn"
     fields(identity, required)
     check(
         identity["state"]

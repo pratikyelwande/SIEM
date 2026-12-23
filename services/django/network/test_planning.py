@@ -203,3 +203,46 @@ class Planning(TestCase):
             self.assertEqual(missing["status"], "abstained")
             self.assertFalse(missing["citations"])
             model.assert_called_once()
+
+    def test_requested_value_and_vpn_masking(self):
+        now = timezone.now()
+        body = dict(
+            interface=str(self.i.pk),
+            kind="mac",
+            reason="planned work",
+            start=now.isoformat(),
+            end=self.due.isoformat(),
+            requested="02:00:00:00:00:11",
+        )
+        path = self.base + "windows/"
+        self.assertEqual(
+            self.browser.post(
+                path, dict(body, requested="not-an-address"), format="json"
+            ).status_code,
+            400,
+        )
+        self.assertEqual(self.browser.post(path, body, format="json").status_code, 201)
+        for n, mac in enumerate(["02:00:00:00:00:22", body["requested"]]):
+            disabled = dict(status="disabled", address=None, checked=None)
+            data = dict(
+                self.first,
+                observed=(now + timedelta(seconds=n + 1)).isoformat(),
+                capture=None,
+                route=None,
+                observation_id=str(uuid4()),
+                identity=dict(
+                    self.first["identity"],
+                    mac=mac,
+                    ipv4=disabled,
+                    ipv6=disabled,
+                    vpn=dict(state="connected", addresses=["10.5.0.22/32"]),
+                ),
+            )
+            self.assertEqual(tests.NetworkTests.send(self, data).status_code, 202)
+            self.i.refresh_from_db()
+            self.assertEqual(self.i.current.change.windows.count(), n)
+        self.member.role = "analyst"
+        self.member.save()
+        self.assertIsNone(self.browser.get(path).json()["results"][0]["requested"])
+        raw = self.browser.get("/api/v1/network/interfaces/").json()
+        self.assertNotIn("10.5.0.22", str(raw))

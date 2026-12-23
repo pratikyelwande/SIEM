@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { networkApi, maintenance, request, message } from "@/lib/api";
 import { get, root, page, scheduled } from "@/lib/visibility";
@@ -7,15 +7,20 @@ import { date } from "@/lib/visibility";
 import { Pages, Result, type Scope } from "./NetworkParts";
 
 export default function Planning({ ws, admin }: Scope) {
+  const [params] = useSearchParams();
+  const pinned = params.get("interface_id") || "";
+  const action = params.get("activity") || "";
   const [n, go] = useState(1),
     [w, windowsPage] = useState(1),
     [i, interfacesPage] = useState(1);
-  const [kind, choose] = useState("inventory"),
+  const [kind, choose] = useState(
+      ["simulation", "ip", "mac"].includes(action) ? action : "inventory",
+    ),
     [notice, say] = useState(""),
     [busy, wait] = useState(false);
   const interfaces = useQuery({
-    queryKey: ["plan-interfaces", ws, i],
-    queryFn: ({ signal }) => networkApi.inventory(i, "", "", signal, ws),
+    queryKey: ["plan-interfaces", ws, i, pinned],
+    queryFn: ({ signal }) => networkApi.inventory(i, "", pinned, signal, ws),
   });
   const windows = useQuery({
     queryKey: ["windows", ws, w],
@@ -82,6 +87,7 @@ export default function Planning({ ws, admin }: Scope) {
                       ...shared,
                       end: instant("end"),
                       reason: f.get("reason"),
+                      requested: f.get("requested"),
                     });
                   else
                     void save("schedules/", {
@@ -92,6 +98,13 @@ export default function Planning({ ws, admin }: Scope) {
                     });
                 }}
               >
+                {kind === "simulation" && (
+                  <p className="break-all">
+                    Simulator preview · Original 02:00:00:00:09:10,
+                    10.203.0.10/24 → proposed 02:00:00:00:09:11, 10.203.0.11/24
+                    → restore original. No physical interface change.
+                  </p>
+                )}
                 <div className="row">
                   <label>
                     Interface{" "}
@@ -137,6 +150,16 @@ export default function Planning({ ws, admin }: Scope) {
                           required
                           step="1"
                           name="end"
+                        />
+                      </label>
+                      <label>
+                        Requested{" "}
+                        {kind === "mac" ? "MAC" : "LAN address and prefix"}
+                        <input
+                          key={kind}
+                          required
+                          name="requested"
+                          maxLength={64}
                         />
                       </label>
                       <input
@@ -306,7 +329,14 @@ export default function Planning({ ws, admin }: Scope) {
             {windows.data.results.map((v) => (
               <p key={v.id}>
                 {label(v.interface)} · {v.kind.toUpperCase()} · {date(v.start)}{" "}
-                → {date(v.end)} {v.owner && " · Owner " + v.owner} {v.reason}
+                → {date(v.end)} {v.owner && " · Owner " + v.owner} {v.reason}{" "}
+                {v.requested && (
+                  <span className="break-all"> · Requested {v.requested}</span>
+                )}{" "}
+                · Actor unknown ·{" "}
+                <Link to={"/network?interface_id=" + v.interface}>
+                  Check observations
+                </Link>
               </p>
             ))}
             <Pages n={w} total={windows.data.count} go={windowsPage} />

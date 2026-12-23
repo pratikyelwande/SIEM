@@ -1,6 +1,8 @@
 """Planned context and finite, locally approved inventory or simulation runs."""
 
+import re
 from datetime import timedelta
+from ipaddress import ip_interface, ip_network
 
 from accounts.models import Audit, Membership
 from agents.auth import AgentKey, locked_agent
@@ -15,6 +17,7 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 
 from python_agent.lab_schema import outcome
+from python_agent.network_schema import MAC
 
 from .models import MaintenanceWindow, NetworkInterface, Occurrence, Schedule
 from .reports import args, audit, membership
@@ -29,6 +32,44 @@ class Window(serializers.Serializer):
     start = serializers.DateTimeField()
     end = serializers.DateTimeField()
     reason = serializers.CharField(max_length=250)
+    requested = serializers.CharField(max_length=64, required=False, allow_blank=True)
+
+    def validate(self, data):
+        requested = data.get("requested")
+        if not requested:
+            return data
+        if data["kind"] == "mac":
+            value = requested.lower()
+            if (
+                not re.fullmatch(MAC, value)
+                or int(value[:2], 16) & 1
+                or value == "00:00:00:00:00:00"
+            ):
+                raise ValidationError("Enter a unicast MAC address.")
+        else:
+            try:
+                address = ip_interface(requested)
+                if (
+                    "%" in requested
+                    or "/" not in requested
+                    or not any(
+                        address.ip in ip_network(n)
+                        for n in [
+                            "10.0.0.0/8",
+                            "192.168.0.0/16",
+                            "172.16.0.0/12",
+                            "fc00::/7",
+                        ]
+                    )
+                ):
+                    raise ValueError
+                value = str(address)
+            except ValueError:
+                raise ValidationError(
+                    "Enter a private LAN address with prefix."
+                ) from None
+        data["requested"] = value
+        return data
 
 
 class Proposal(serializers.Serializer):
@@ -59,6 +100,7 @@ def window_data(w, admin):
         end=w.end,
         owner=w.owner_id if admin else None,
         reason=w.reason if admin else None,
+        requested=w.requested if admin else None,
     )
 
 
@@ -98,6 +140,18 @@ def match(change, i, observed):
             end__gt=observed,
         )
     )
+    observed_values = change.snapshot.identity
+    matched = [
+        w
+        for w in matched
+        if not w.requested
+        or (w.kind == "mac" and w.requested == observed_values["mac"])
+        or (
+            w.kind == "ip"
+            and w.requested in observed_values["addresses"]
+            and w.requested not in change.previous.identity["addresses"]
+        )
+    ]
     if matched:
         change.windows.add(*matched)
         Audit.objects.create(

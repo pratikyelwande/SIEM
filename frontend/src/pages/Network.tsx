@@ -81,6 +81,8 @@ function values(item: Snapshot) {
   return {
     Observed: date(item.observed),
     Link: item.state,
+    OpenVPN: item.vpn?.state ?? "No approved reading",
+    "Tunnel addresses": item.vpn?.addresses.join(", ") || "Unknown",
     "IPv4 profile": {
       static: "Static",
       dhcp: "Automatic (DHCP)",
@@ -428,7 +430,8 @@ function History({ item, event }: { item: Interface; event: string }) {
           {row.change.windows.map((w) => (
             <p key={w.id}>
               {w.kind.toUpperCase()} · {date(w.start)} to {date(w.end)} ·{" "}
-              {w.reason} · Actor unknown
+              {w.reason} {w.requested && " · Requested " + w.requested} · Actor
+              unknown
             </p>
           ))}
           <p>

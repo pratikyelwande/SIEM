@@ -215,6 +215,74 @@ export default function Identity({
               ))}
             </dl>
           )}
+          {!workspace && (
+            <div className="space-y-4 border-t border-zinc-800 pt-4">
+              {item.can_manage && (
+                <div className="flex gap-2 flex-wrap">
+                  {[
+                    ["mac", "Plan MAC change"],
+                    ["ip", "Plan LAN IP change"],
+                    ["simulation", "Schedule MAC simulation"],
+                  ].map(([action, label]) => (
+                    <Link
+                      className="rounded-md border border-zinc-700 px-3 py-2 hover:bg-zinc-800"
+                      key={action}
+                      to={
+                        "/network?view=planning&workspace=" +
+                        item.workspace_id +
+                        "&interface_id=" +
+                        item.id +
+                        "&activity=" +
+                        action
+                      }
+                    >
+                      {label}
+                    </Link>
+                  ))}
+                  <Link
+                    className="rounded-md border border-zinc-700 px-3 py-2 hover:bg-zinc-800"
+                    to={"/agents/" + item.agent_id + "/lab"}
+                  >
+                    Open simulator
+                  </Link>
+                </div>
+              )}
+              <details>
+                <summary className="cursor-pointer text-teal-300">
+                  VPN connection
+                </summary>
+                <p className="mt-2">
+                  OpenVPN · {r.vpn?.state ?? "No approved profile reading"} ·{" "}
+                  {date(r.observed)}
+                </p>
+                <p className="break-all">
+                  Tunnel addresses · {r.vpn?.addresses.join(", ") || "Unknown"}
+                </p>
+                <p className="text-zinc-400">
+                  LAN addresses and public egress are separate observations.
+                  Split routing may leave egress unchanged. Compare dated
+                  readings in Identity history.
+                </p>
+                {item.can_manage && (
+                  <>
+                    <button
+                      type="button"
+                      className="border border-zinc-800 text-zinc-500 rounded-md px-3 py-1 mt-3"
+                      disabled
+                    >
+                      Open native VPN controls
+                    </button>
+                    <p className="text-zinc-400">
+                      This browser has no approved desktop integration. Use the
+                      monitored computer’s NetworkManager menu to connect or
+                      disconnect. Status needs a locally approved OpenVPN
+                      profile reading.
+                    </p>
+                  </>
+                )}
+              </details>
+            </div>
+          )}
         </>
       )}
     </section>

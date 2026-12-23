@@ -66,7 +66,13 @@ def local_addresses(identity, allowed):
 
 def snapshot(row, allowed):
     identity = row.identity
+    vpn = identity.get("vpn")
     return dict(
+        vpn=dict(
+            state=vpn["state"], addresses=[masked(a, allowed) for a in vpn["addresses"]]
+        )
+        if vpn
+        else None,
         id=row.pk,
         observed=row.observed,
         state=identity["state"],

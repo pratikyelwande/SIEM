@@ -439,6 +439,12 @@ export function egressState(
   return now - Date.parse(item.checked) >= 300000 ? "Stale" : "Current";
 }
 const snapshot = z.object({
+  vpn: z
+    .object({
+      state: z.enum(["connected", "disconnected", "unknown"]),
+      addresses: z.array(z.string()).max(16),
+    })
+    .nullish(),
   ipv6_mode: z.enum(["static", "dhcp", "disabled", "unknown"]),
   id: uuid,
   observed: when,
@@ -474,6 +480,7 @@ const networkInterface = z.object({
 });
 const counter = z.number().int().nonnegative();
 export const maintenance = z.object({
+  requested: z.string().nullish(),
   id: uuid,
   interface: uuid,
   kind: z.enum(["ip", "mac"]),
