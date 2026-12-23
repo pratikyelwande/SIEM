@@ -182,8 +182,49 @@ def test(page):
         flush=True,
     )
     page.goto("/assessment")
-    address = page.get_by_label("Approved IP address")
+    address = page.get_by_label("Target IP", exact=True)
     review = page.get_by_role("button", name="Review ports")
+    table = page.get_by_role("table", name="Port observations")
+
+    def tab(title):
+        return page.get_by_role("tab", name=title, exact=True)
+
+    see("Matching observations · 2")
+    assert address.input_value() == "192.0.2.20"
+    assert table.get_by_role("columnheader").all_text_contents() == [
+        "Port",
+        "Protocol",
+        "State",
+        "Service",
+        "Version",
+        "Change",
+    ]
+    tab("Services").click()
+    page.locator(".report-item").filter(has_text="https").click()
+    assert table.locator("tbody tr").count() == 1
+    assert table.locator("tbody th").inner_text() == "443"
+    tab("Report output").click()
+    assert "TCP/443" in page.locator(".report-output pre").inner_text()
+    tab("Host details").click()
+    see("Example Linux (64% confidence)")
+    tab("Reports").click()
+    page.locator(".report-history button").nth(1).click()
+    see("Matching observations · 3")
+    page.get_by_text("Historical report", exact=False).wait_for()
+    tab("Topology").click()
+    page.get_by_text("No reply", exact=False).first.wait_for()
+    tab("Hosts").click()
+    page.get_by_label("Filter hosts on this page").fill("invalid")
+    see("No matches on this page.")
+    page.get_by_label("Filter hosts on this page").fill("")
+    page.locator(".report-item").filter(has_text="192.0.2.20").click()
+    see("Matching observations · 2")
+    page.get_by_role("button", name="Clear", exact=True).click()
+    assert not address.input_value() and not table.count()
+    print(
+        "PASS host and service browsing, port table, report output, OS, history and topology",
+        flush=True,
+    )
     address.fill("192.0.2.0/24")
     review.click()
     see("Enter one IPv4 or IPv6 address.")
@@ -197,14 +238,22 @@ def test(page):
     assert "192.0.2.20" not in page.url
     see("Matching observations · 2")
     page.set_viewport_size(dict(width=360, height=830))
+    page.get_by_label("Assessment view").wait_for()
+    assert not page.get_by_role("button", name="Port review", exact=True).is_visible()
+    page.get_by_role("button", name="Browse hosts and services").click()
+    page.locator(".report-item").filter(has_text="192.0.2.20").click()
+    see("Matching observations · 2")
     for mode, label, port in (
         ("Newly open ports", "newly open", 80),
         ("Confirmed closures", "confirmed closure", 22),
         ("Unobserved ports", "not observed", 8080),
     ):
-        page.get_by_label("Review type").select_option(label=mode)
-        see(label)
-        see(f"TCP · {port}")
+        page.get_by_role("combobox", name="Profile", exact=True).select_option(
+            label=mode
+        )
+        table.get_by_text(label, exact=True).wait_for()
+        assert table.locator("tbody th").inner_text() == str(port)
+        assert table.locator("tbody td").first.inner_text() == "TCP"
         see("Matching observations · 1")
         assert page.evaluate("document.documentElement.scrollWidth<=window.innerWidth")
     address.fill("192.0.2.21")
@@ -215,7 +264,8 @@ def test(page):
     page.get_by_role("button", name="Import Nmap XML").click()
     page.get_by_label("Nmap XML").wait_for()
     print(
-        "PASS offline IP lookup, report filters, invalid and unapproved IPs", flush=True
+        "PASS offline IP lookup, narrow layout, profiles, invalid and unapproved IPs",
+        flush=True,
     )
     page.goto("/network")
     link("Packet simulator")

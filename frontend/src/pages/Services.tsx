@@ -2,17 +2,9 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { message, request } from "@/lib/api";
-import {
-  assets,
-  reports,
-  detail,
-  id,
-  get,
-  root,
-  upload,
-  approve,
-} from "@/lib/visibility";
+import { assets, get, root, upload, approve } from "@/lib/visibility";
 import { date } from "@/lib/visibility";
+import { useReportHistory, useServiceReport } from "./useServiceReports";
 import { type Scope, Pages, Result } from "./NetworkParts";
 
 const url = (ws: number, asset: string, report = "") =>
@@ -21,38 +13,10 @@ const url = (ws: number, asset: string, report = "") =>
   "&asset=" +
   asset +
   (report ? "&report=" + report : "");
-export function Report({
-  ws,
-  pk,
-  asset,
-  preset,
-}: {
-  ws: number;
-  pk: string;
-  asset: string;
-  preset?: URLSearchParams;
-}) {
+function Report({ ws, pk, asset }: { ws: number; pk: string; asset: string }) {
   const [params, set] = useSearchParams();
   const [page, go] = useState(1);
-  const q = new URLSearchParams({ page: String(page) });
-  const filters = preset ?? params;
-  for (const key of ["protocol", "change", "before", "state"])
-    if (filters.get(key)) q.set(key, filters.get(key)!);
-  const { data, error } = useQuery({
-    queryKey: ["detail", ws, asset, pk, q.toString()],
-    queryFn: ({ signal }) =>
-      get(
-        ws,
-        "reports/" + id.parse(pk) + "/?" + q,
-        detail.refine(
-          (d) =>
-            d.report.id === pk &&
-            d.report.asset === asset &&
-            d.asset.id === asset,
-        ),
-        signal,
-      ),
-  });
+  const { data, error } = useServiceReport(ws, asset, pk, page, params);
   function filter(k: string, v: string) {
     const p = new URLSearchParams(params);
     if (v) p.set(k, v);
@@ -85,7 +49,6 @@ export function Report({
         ports. Missing ports are unobserved.
       </small>
       <div className="row">
-        {preset && <span>Whole report</span>}
         {Object.entries(r.states).map(([k, n]) => (
           <strong key={k}>
             {n} {k}
@@ -99,46 +62,42 @@ export function Report({
           : "Unknown or restricted"}
         . A reported version alone cannot establish a vulnerability.
       </small>
-      {preset ? (
-        <h3>Matching observations · {data.count}</h3>
-      ) : (
-        <div className="row">
-          {[
-            ["protocol", "tcp", "udp", "sctp"],
-            [
-              "state",
-              "open",
-              "closed",
-              "filtered",
-              "unfiltered",
-              "open|filtered",
-              "closed|filtered",
-            ],
-            [
-              "change",
-              "newly open",
-              "confirmed closure",
-              "not observed",
-              "service changed",
-              "first observed",
-              "unchanged",
-              "inconclusive",
-            ],
-          ].map(([key, ...opts]) => (
-            <select
-              key={key}
-              aria-label={"Filter " + key}
-              value={params.get(key) ?? ""}
-              onChange={(e) => filter(key, e.target.value)}
-            >
-              <option value="">Any {key}</option>
-              {opts.map((o) => (
-                <option key={o}>{o}</option>
-              ))}
-            </select>
-          ))}
-        </div>
-      )}
+      <div className="row">
+        {[
+          ["protocol", "tcp", "udp", "sctp"],
+          [
+            "state",
+            "open",
+            "closed",
+            "filtered",
+            "unfiltered",
+            "open|filtered",
+            "closed|filtered",
+          ],
+          [
+            "change",
+            "newly open",
+            "confirmed closure",
+            "not observed",
+            "service changed",
+            "first observed",
+            "unchanged",
+            "inconclusive",
+          ],
+        ].map(([key, ...opts]) => (
+          <select
+            key={key}
+            aria-label={"Filter " + key}
+            value={params.get(key) ?? ""}
+            onChange={(e) => filter(key, e.target.value)}
+          >
+            <option value="">Any {key}</option>
+            {opts.map((o) => (
+              <option key={o}>{o}</option>
+            ))}
+          </select>
+        ))}
+      </div>
       {!data.count && <p>No matching observations.</p>}
       {data.results.map((row, i) => (
         <div key={i} className="row line">
@@ -182,16 +141,7 @@ export function Report({
 function History({ ws, asset }: { ws: number; asset: string }) {
   const [page, go] = useState(1);
   const [params] = useSearchParams();
-  const { data, error } = useQuery({
-    queryKey: ["reports", ws, asset, page],
-    queryFn: ({ signal }) =>
-      get(
-        ws,
-        "assets/" + id.parse(asset) + "/reports/?page=" + page,
-        reports,
-        signal,
-      ),
-  });
+  const { data, error } = useReportHistory(ws, asset, page);
   if (!data) return <Result error={error} />;
   const pk = params.get("report") || data.results[0]?.id;
   return (
