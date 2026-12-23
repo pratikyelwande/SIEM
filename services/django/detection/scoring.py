@@ -38,8 +38,14 @@ def internal(operation, payload):
     token = os.getenv("SIEM_INFERENCE_TOKEN", "")
     if len(token) < 32 or not token.isascii() or any(c.isspace() for c in token):
         raise Unavailable("Missing internal credential")
+    try:
+        port = int(os.getenv("SIEM_INFERENCE_PORT", "8010"))
+    except ValueError as exc:
+        raise Unavailable("Invalid inference port") from exc
+    if not 1 <= port <= 65535:
+        raise Unavailable("Invalid inference port")
     client = HTTPConnection(
-        "127.0.0.1", 8010, timeout=8 if operation in {"score", "triage"} else 130
+        "127.0.0.1", port, timeout=8 if operation in {"score", "triage"} else 130
     )
     try:
         client.request(
