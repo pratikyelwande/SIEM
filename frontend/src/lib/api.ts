@@ -283,7 +283,7 @@ export type ReviewAction = { request_id: string } & (
   | { action: "claim" | "resolve" | "release" | "reopen" }
   | {
       action: "feedback";
-      decision: "confirmed" | "false_positive" | "uncertain";
+      decision: "confirmed" | "false_positive" | "uncertain" | "expected";
       note: string;
     }
 );
@@ -914,6 +914,9 @@ const evaluation = z.object({
   n: counter,
   macro_f1: ratio,
   majority_f1: ratio,
+  rule_f1: ratio.optional(),
+  rule_false_alerts: counter.optional(),
+  predicted_alerts: counter.optional(),
   recall: ratio,
   fpr: ratio,
   average_precision: ratio,

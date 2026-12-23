@@ -21,6 +21,7 @@ const schema = z.object({
   outcome: z.string().nullable(),
   pending_samples: count,
   baseline: count,
+  baseline_version: z.string().nullable(),
   accepted: count,
   index: z.record(count),
   scores: z.record(count),
@@ -96,8 +97,12 @@ export default function Monitor({ agent }: { agent: string }) {
             data.pending_samples +
             " pending",
           Baseline: data.baseline
-            ? data.baseline + " reviewed samples"
-            : "Learning baseline · Short-term rules only",
+            ? data.baseline +
+              " reviewed samples · " +
+              data.baseline_version?.slice(0, 12)
+            : data.baseline_version
+              ? "Reviewed baseline paused · Policy changed or maintenance active"
+              : "Learning baseline · Short-term rules only",
           "Collection interval": s.interval / 60 + " min",
         }).map(([k, v]) => (
           <div key={k}>

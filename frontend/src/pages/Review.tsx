@@ -302,6 +302,7 @@ function Actions({
           if (
             decision === "confirmed" ||
             decision === "false_positive" ||
+            decision === "expected" ||
             decision === "uncertain"
           )
             act({
@@ -317,9 +318,10 @@ function Actions({
             <option value="" disabled>
               Choose a decision
             </option>
-            <option value="confirmed">Confirmed</option>
+            <option value="confirmed">Confirmed finding</option>
+            <option value="expected">Expected change</option>
             <option value="false_positive">False positive</option>
-            <option value="uncertain">Uncertain</option>
+            <option value="uncertain">Insufficient evidence</option>
           </select>
         </label>
         <label className="flex-1 min-w-48 grid gap-2">

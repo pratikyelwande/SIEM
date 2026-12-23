@@ -117,7 +117,11 @@ def decide(row, previous, baseline):
                     break
         # A rolling reference is descriptive only. Never promote this to a learned baseline.
         recent = history[:12]
-        if baseline and baseline["until"] < row.observed.isoformat():
+        if (
+            baseline
+            and baseline.get("policy") == row.policy
+            and datetime.fromisoformat(baseline["until"]) < row.observed
+        ):
             center, spread = baseline[metric]
             basis = "reviewed median"
         elif len(recent) >= 6 and all(r.outcome == "normal" for r in recent):
@@ -162,6 +166,8 @@ def health():
         row.save(update_fields=["outcome"])
         return True
     baseline = getattr(getattr(agent, "monitor", None), "baseline", {})
+    if baseline and row.observed <= datetime.fromisoformat(baseline["end"]):
+        baseline = {}
     row.outcome, triggers = decide(row, past, baseline)
     source = "fixture" if row.policy["fixture"] else "linux.health"
     fired = False
@@ -176,6 +182,7 @@ def health():
         ).exists():
             continue
         facts = dict(
+            reference=baseline.get("version") if "reviewed median" in reason else None,
             metric=metric,
             reading=row.data[metric],
             limit=row.policy[metric],

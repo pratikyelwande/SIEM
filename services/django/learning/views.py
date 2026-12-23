@@ -219,11 +219,17 @@ def predict(model, sample):
     return value
 
 
-def verify(target, policy):
+def verify(target, policy, *, rollback=False):
     require(
         target.run.policy_id == policy.pk
         and target.verdict == "passed"
-        and target.run.config == POLICY
+        and (
+            target.run.config == POLICY
+            or (
+                rollback
+                and target.run.config == dict(POLICY, version="triage-gates-v1")
+            )
+        )
     )
     ev = target.evaluation
     require(
@@ -277,7 +283,7 @@ def switch(policy, data, actor):
         require(prior)
         target = prior.previous
     if target:
-        verify(target, policy)
+        verify(target, policy, rollback=data["action"] == "rollback")
     policy.generation += 1
     item = DeploymentHistory.objects.create(
         policy=policy,

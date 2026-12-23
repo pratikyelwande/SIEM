@@ -17,6 +17,7 @@ from torch import nn
 from .networks import costs
 from .triage import (
     FEATURES,
+    LOCAL_SPLIT,
     MAX_FILE,
     POLICY,
     PROBE,
@@ -149,8 +150,13 @@ def evaluate(parts, score, threshold):
                 false_per_observed_day=m["false_alerts"] / len(set(d)),
             )
         m = metrics(labels, [int(v >= threshold) for v in values])
+        # The review population consists entirely of incidents already raised by rules.
+        rules = metrics(labels, [1] * len(labels))
         result[name] = dict(
             **m,
+            rule_f1=rules["macro_f1"],
+            rule_false_alerts=rules["false_alerts"],
+            predicted_alerts=sum(v >= threshold for v in values),
             hosts=detail,
             average_precision=float(average_precision_score(labels, values)),
             p95_ms=float(np.percentile(durations, 95)),
@@ -183,6 +189,12 @@ def train(snapshot, champion=None):
         max(r["at"] for k, group in parts.items() if k != "fresh" for r in group)
         < min(r["at"] for r in parts["fresh"])
     )
+    if manifest["source"] == "local":
+        fit_rows = parts["train"] + parts["tune"]
+        test_rows = parts["holdout"] + parts["fresh"]
+        require(manifest["split"] == LOCAL_SPLIT)
+        require(max(r["at"] for r in fit_rows) < min(r["at"] for r in test_rows))
+        require({r["host"] for r in fit_rows}.isdisjoint(r["host"] for r in test_rows))
     for k, group in parts.items():
         require(manifest["splits"][k]["digest"] == digest(group))
     workspace, family, source = (manifest[k] for k in ("workspace", "family", "source"))

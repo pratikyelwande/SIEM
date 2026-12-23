@@ -135,6 +135,14 @@ function Comparison({ model }: { model: Version }) {
                 {k === "fresh" ? "Recent validation" : "Fixed holdout"} ·
                 Majority baseline F1 {percent(m.majority_f1)}
               </h4>
+              {m.rule_f1 !== undefined && (
+                <p>
+                  Reviewed rule alerts {m.n} · False alerts{" "}
+                  {m.rule_false_alerts} · Rule macro F1 {percent(m.rule_f1)}.
+                  Candidate flags {m.predicted_alerts} · False alerts{" "}
+                  {m.false_alerts}.
+                </p>
+              )}
               {(["confirmed", "false_positive"] as const).map((label) => {
                 const s = m[label];
                 return (

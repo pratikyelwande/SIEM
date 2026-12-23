@@ -110,7 +110,10 @@ def monitor(request, pk):
             last_sample=latest.received if latest else None,
             outcome=latest.outcome if latest else None,
             pending_samples=agent.samples.filter(outcome="pending").count(),
-            baseline=policy.baseline.get("count", 0),
+            baseline=policy.baseline.get("count", 0)
+            if policy.baseline.get("policy") == snapshot(policy, now)
+            else 0,
+            baseline_version=policy.baseline.get("version"),
             accepted=events.count(),
             index=counts(events),
             scores=counts(ScoreJob.objects.filter(stream__agent=agent)),

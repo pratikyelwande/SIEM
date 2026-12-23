@@ -61,3 +61,11 @@ class Monitor(models.Model):
     maintenance_start = models.DateTimeField(null=True)
     maintenance_end = models.DateTimeField(null=True)
     baseline = models.JSONField(default=dict)
+
+
+class BaselineReview(models.Model):
+    version = models.CharField(max_length=64, primary_key=True)
+    agent = models.ForeignKey(Agent, on_delete=models.PROTECT)
+    summary = models.JSONField()
+    approved = models.DateTimeField(auto_now_add=True)
+    operator_uid = models.PositiveIntegerField()

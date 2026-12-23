@@ -254,3 +254,74 @@ class HostTests(TestCase):
         self.assertEqual(record.enrichment, "insufficient_evidence")
         self.assertEqual(record.facts["impact"], "unknown")
         self.assertNotIn("discard", str(record.job.last.document))
+
+    def test_reviewed_reference_requires_normal_history_and_explicit_pin(self):
+        import json
+        from io import StringIO
+
+        from detection.operations import health
+        from django.core.management import CommandError
+        from django.db.models import F
+        from incidents.models import Alert
+
+        from .models import BaselineReview, Monitor
+        from .monitor import snapshot
+
+        policy = Monitor.objects.create(agent_id=self.pk, interval=300)
+        end = timezone.now() - timedelta(minutes=10)
+        start = end - timedelta(days=2)
+
+        def review(**opts):
+            output = StringIO()
+            call_command(
+                "review_baseline",
+                workspace_id=self.ws.pk,
+                agent_id=self.pk,
+                start=start,
+                end=end,
+                stdout=output,
+                **opts,
+            )
+            return output.getvalue()
+
+        with self.assertRaises(CommandError):
+            review()
+        HealthSample.objects.bulk_create(
+            [
+                HealthSample(
+                    agent_id=self.pk,
+                    sample_id=uuid4(),
+                    observed=start + timedelta(minutes=i * 5),
+                    data={"cpu": 8, "memory": 40},
+                    policy=snapshot(policy, start),
+                    outcome="normal",
+                )
+                for i in range(577)
+            ]
+        )
+        HealthSample.objects.update(received=F("observed"))
+        version = json.loads(review())["version"]
+        self.assertFalse(BaselineReview.objects.exists())
+        with self.assertRaises(CommandError):
+            review(approve="0" * 64)
+        HealthSample.objects.filter(observed=end).update(outcome="maintenance")
+        with self.assertRaises(CommandError):
+            review(approve=version)
+        HealthSample.objects.filter(observed=end).update(outcome="normal")
+        review(approve=version)
+        self.assertEqual(BaselineReview.objects.get().pk, version)
+        HealthSample.objects.create(
+            agent_id=self.pk,
+            sample_id=uuid4(),
+            observed=timezone.now(),
+            data={"cpu": 38, "memory": 40},
+            outcome="pending",
+            policy=snapshot(policy, end),
+        )
+        self.assertTrue(health())
+        self.assertIn("reviewed median", Alert.objects.get().detection.rationale)
+        review(withdraw=version)
+        policy.refresh_from_db()
+        self.assertFalse(policy.baseline)
+        with self.assertRaises(CommandError):
+            review()
