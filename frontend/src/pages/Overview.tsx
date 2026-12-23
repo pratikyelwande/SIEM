@@ -37,6 +37,12 @@ const clock = (d: string) =>
     timeZone: "UTC",
   });
 const detectors = {
+  cpu_sustained: "Sustained CPU",
+  memory_sustained: "Sustained memory",
+  cpu_spike: "CPU deviation",
+  memory_spike: "Memory deviation",
+  service_open: "Service exposure",
+  application_signal: "Application warning",
   auth_failures: "Authentication rule",
   identity_change: "Network identity change",
   transformer: "BGL Transformer",
@@ -390,8 +396,8 @@ function Snapshot({ data }: { data: OverviewData }) {
       </section>
       <p className="subtle">
         Activity uses UTC {data.period === "day" ? "hours" : "days"}, including
-        the current partial interval. Active agents checked in within three
-        minutes. Incident counts include investigations. Registry and queue
+        the current partial interval. Activity follows each machine’s configured
+        heartbeat interval. Incident counts include investigations. Registry and queue
         totals are current.
       </p>
     </>

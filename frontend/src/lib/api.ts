@@ -153,6 +153,8 @@ const eventPage = z.object({
         "fixture",
         "linux.auth",
         "linux.network",
+        "linux.health",
+        "inventory",
         "linux.app",
         "linux.system",
       ]),
@@ -179,8 +181,25 @@ const origin = z.object({
   agent_id: uuid,
   agent_name: z.string(),
   workspace_id: z.number(),
-  source: z.enum(["fixture", "linux.auth", "linux.network"]),
-  detector: z.enum(["auth_failures", "transformer", "identity_change"]),
+  source: z.enum([
+    "fixture",
+    "linux.auth",
+    "linux.network",
+    "linux.health",
+    "inventory",
+    "linux.app",
+  ]),
+  detector: z.enum([
+    "auth_failures",
+    "transformer",
+    "identity_change",
+    "cpu_sustained",
+    "memory_sustained",
+    "cpu_spike",
+    "memory_spike",
+    "service_open",
+    "application_signal",
+  ]),
 });
 const job = origin
   .extend({
@@ -198,7 +217,7 @@ const job = origin
     unknown_tokens: z.number().nullable(),
     scored_at: z.string().nullable(),
     rationale: z.string(),
-    event_ids: z.array(uuid).min(2).max(8),
+    event_ids: z.array(uuid).min(1).max(8),
   })
   .refine(
     (j) =>
@@ -207,7 +226,9 @@ const job = origin
         ? 8
         : j.detector === "identity_change"
           ? 2
-          : 3),
+          : j.detector === "auth_failures"
+            ? 3
+            : 1),
   )
   .refine((j) =>
     j.state === "complete"

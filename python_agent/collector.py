@@ -139,7 +139,10 @@ def collect(db, path: Path, fixture: bool, source="linux.auth"):
                 severity = {"fatal": "critical", "warn": "warning"}.get(level, level)
                 row = dict(
                     observed_at_utc=datetime.now(UTC).isoformat(),
-                    event_type=source + ".entry",
+                    event_type="app.sql_signal"
+                    if source == "linux.app"
+                    and re.search(rb"(?i)\b(?:sqli|sql[ _-]injection)\b", raw)
+                    else source + ".entry",
                     severity=severity,
                     message=source + " " + severity + " entry",
                     attributes={"time_basis": "collector"},

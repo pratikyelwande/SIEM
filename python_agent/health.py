@@ -175,6 +175,10 @@ def send(db, client, generate):
             "DELETE FROM settings WHERE key='health.pending' AND value=?", (body,)
         )
 
+    interval = result.get("interval", 60)
+    check(type(interval) is int and interval in (60, 300))
+    return interval
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -188,7 +192,11 @@ def main():
         action="store_true",
         help="Consent to an HTTPS request to connectivitycheck.gstatic.com per sample",
     )
-    parser.add_argument("--watch", action="store_true", help="Sample every 60 seconds")
+    parser.add_argument(
+        "--watch",
+        action="store_true",
+        help="Sample every 1 or 5 minutes as set for this agent",
+    )
     for option in ("auth", "system", "app"):
         parser.add_argument("--" + option + "-log", type=Path)
     args = parser.parse_args()
@@ -196,6 +204,7 @@ def main():
     db = open_state(args.state)
     check(get(db, "token") and re.fullmatch(NAME, args.interface))
     client = Client(get(db, "origin"), get(db, "token"))
+    interval = 60
     while True:
         try:
             for path, source in (
@@ -206,7 +215,7 @@ def main():
                 if path:
                     collect(db, path, False, source)
             count = sync(db, client)
-            send(
+            interval = send(
                 db,
                 client,
                 lambda: sample(args.interface, args.check_internet, args.router_export),
@@ -218,7 +227,7 @@ def main():
                 return 1
         if not args.watch:
             return 0
-        time.sleep(60)
+        time.sleep(interval)
 
 
 if __name__ == "__main__":

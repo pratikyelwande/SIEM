@@ -45,3 +45,16 @@ class HealthTests(unittest.TestCase):
             send(db, client, generate)
             generate.assert_called_once()
             self.assertFalse(get(db, "health.pending"))
+
+    def test_application_security_signal_is_metadata_only(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "app.log"
+            path.write_text(
+                "WARNING SQL injection detector flagged an event with password private\n"
+            )
+            db = open_state(Path(folder))
+            self.addCleanup(db.close)
+            collect(db, path, False, "linux.app")
+            item = pending(db)[0]
+            self.assertEqual(item["event_type"], "app.sql_signal")
+            self.assertNotIn("private", str(item))

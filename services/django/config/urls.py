@@ -1,6 +1,6 @@
 from accounts import views as accounts
 from advisories import views as advisory
-from agents import health
+from agents import health, monitor
 from agents import views as agents
 from django.urls import include, path
 from incidents import overview
@@ -12,6 +12,7 @@ routes = [
     path("workspaces/<int:workspace>/overview/", overview.overview),
     path("workspaces/<int:workspace>/audit/", overview.audit),
     path("workspaces/<int:workspace>/learning/<str:family>/", include("learning.urls")),
+    path("agents/<uuid:pk>/monitor/", monitor.monitor),
     path("agents/<uuid:pk>/health/", health.history),
     path("agents/<uuid:pk>/health/samples/", health.receive),
     path("workspaces/<int:workspace>/advisories/", advisory.catalog),

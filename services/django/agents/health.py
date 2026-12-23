@@ -17,7 +17,8 @@ from telemetry.models import Delivery
 from python_agent.health import validate
 
 from .auth import AgentKey, locked_agent
-from .models import HealthSample
+from .models import HealthSample, Monitor
+from .monitor import snapshot
 from .views import AgentInfo, info, visible
 
 
@@ -38,16 +39,24 @@ def receive(request, pk):
     except (ValueError, TypeError, OverflowError, RecursionError):
         raise ValidationError("Invalid health sample.") from None
     agent = locked_agent(request)
+    policy = getattr(agent, "monitor", None) or Monitor(agent=agent)
     row, new = HealthSample.objects.get_or_create(
         agent=agent,
         sample_id=request.data["id"],
-        defaults={"observed": observed, "data": request.data},
+        defaults={
+            "observed": observed,
+            "data": request.data,
+            "policy": snapshot(policy, observed),
+            "outcome": "pending",
+        },
     )
     if not new and row.data != request.data:
         return Response({"detail": "Conflicting sample."}, status=409)
     agent.last_seen = timezone.now()
     agent.save(update_fields=["last_seen"])
-    return Response({"id": row.sample_id}, status=202 if new else 200)
+    return Response(
+        {"id": row.sample_id, "interval": policy.interval}, status=202 if new else 200
+    )
 
 
 def daily(agent, now):
@@ -107,7 +116,10 @@ def history(request, pk):
         else "never"
         if not agent.last_seen
         else "recent"
-        if now - agent.last_seen <= timedelta(minutes=3)
+        if now - agent.last_seen
+        <= timedelta(
+            seconds=2 * getattr(getattr(agent, "monitor", None), "interval", 60) + 15
+        )
         else "stale"
     )
     return Response(

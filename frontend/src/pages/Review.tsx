@@ -24,12 +24,14 @@ const detector = (row: Pick<ScoreJob, "detector" | "source">) =>
     ? "Network identity rule"
     : row.detector === "transformer"
       ? "BGL Transformer"
-      : "Authentication rule") +
+      : row.detector === "auth_failures"
+        ? "Authentication rule"
+        : row.detector.replace(/_/g, " ")) +
   (row.source === "fixture"
     ? " · Fixture"
     : row.source === "linux.network"
       ? " · Linux network"
-      : " · Linux auth");
+      : " · " + row.source);
 
 async function load(
   screen: Screen,

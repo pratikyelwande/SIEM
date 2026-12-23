@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import Monitor from "./Monitor";
 import Identity from "./Identity";
 import { Link, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -188,6 +189,7 @@ export default function HostHealth() {
         </Button>
       </div>
       <Identity agent={id} key={id + version} />
+      {data && <Monitor agent={data.agent.id} key={data.agent.id} />}
       {failure ? (
         <p role="alert">{failure}</p>
       ) : !data ? (

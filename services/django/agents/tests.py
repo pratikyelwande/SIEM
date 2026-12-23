@@ -140,3 +140,117 @@ class HostTests(TestCase):
             self.assertEqual(self.client.get(path).json()["agent"]["id"], self.pk)
             self.member.delete()
             self.assertIsNone(self.client.get(path).json()["agent"])
+
+    def test_rule_worker_interval_gap_cooldown_and_roles(self):
+        from detection.operations import health
+        from incidents.models import Alert
+
+        path = self.base + self.pk + "/monitor/"
+        settings = dict(interval=60, cpu=80, memory=90, duration=5)
+        self.assertEqual(
+            self.client.post(path, settings, format="json").status_code, 200
+        )
+        origin = timezone.now() - timedelta(hours=3)
+
+        def run(minute, cpu=15, ram=10, interval=60):
+            from django.core.cache import cache
+
+            cache.clear()  # Replay spaced observations without advancing wall time.
+            doc = dict(
+                self.doc,
+                id=str(uuid4()),
+                observed=(origin + timedelta(minutes=minute)).isoformat(),
+                cpu=cpu,
+                memory=ram,
+                router=None,
+            )
+            response = self.key.post(self.url + "samples/", doc, format="json")
+            self.assertEqual(response.json()["interval"], interval)
+            self.assertEqual(
+                self.key.post(self.url + "samples/", doc, format="json").status_code,
+                200,
+            )
+            self.assertTrue(health())
+            self.assertFalse(health())
+
+        for i in range(7):
+            run(i)
+        self.assertFalse(Alert.objects.exists())
+        run(7, cpu=52)
+        self.assertEqual(Alert.objects.get().detection.stream.detector, "cpu_spike")
+        for i in [10, 11, 12, 19, 20, 21, 22, 23]:
+            run(i, 91)
+        self.assertEqual(Alert.objects.count(), 1)
+        run(24, 91)
+        run(25, 91)
+        self.assertEqual(Alert.objects.count(), 2)
+        self.assertEqual(self.client.get(path).json()["outcome"], "cooldown")
+        self.assertTrue(HealthSample.objects.filter(protected=True).exists())
+        self.client.post(path, dict(settings, interval=300), format="json")
+        run(40, ram=96, interval=300)
+        run(45, ram=96, interval=300)
+        self.assertEqual(
+            Alert.objects.filter(
+                detection__stream__detector="memory_sustained"
+            ).count(),
+            1,
+        )
+        self.assertEqual(
+            self.client.post(
+                path, dict(settings, interval=1), format="json"
+            ).status_code,
+            400,
+        )
+        self.member.role = "analyst"
+        self.member.save()
+        self.assertEqual(
+            self.client.post(path, settings, format="json").status_code, 403
+        )
+        self.member.delete()
+        self.assertEqual(self.client.get(path).status_code, 404)
+
+    def test_maintenance_interrupts_window(self):
+        from detection.operations import health
+
+        path = self.base + self.pk + "/monitor/"
+        self.client.post(
+            path,
+            dict(interval=60, cpu=80, memory=90, duration=1, maintenance=20),
+            format="json",
+        )
+        self.assertEqual(
+            self.post(
+                observed=timezone.now().isoformat(), router=None, cpu=95
+            ).status_code,
+            202,
+        )
+        health()
+        self.assertEqual(self.client.get(path).json()["outcome"], "maintenance")
+
+    def test_application_signal_is_not_proof(self):
+        from detection.models import RuleEvidence
+        from detection.operations import application
+
+        event = dict(
+            event_id=str(uuid4()),
+            schema_version="1",
+            source="linux.app",
+            parser_version="v1",
+            message="discard this",
+            severity="warning",
+            event_type="app.sql_signal",
+            attributes={},
+            observed_at_utc=timezone.now().isoformat(),
+        )
+        for _ in range(2):
+            self.key.post(
+                "/api/v1/events/batch/",
+                dict(agent_id=self.pk, events=[event]),
+                format="json",
+            )
+        self.assertTrue(application())
+        self.assertFalse(application())
+        record = RuleEvidence.objects.get()
+        self.assertEqual(record.enrichment, "insufficient_evidence")
+        self.assertEqual(record.facts["impact"], "unknown")
+        self.assertNotIn("discard", str(record.job.last.document))

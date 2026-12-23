@@ -43,9 +43,13 @@ class Event(serializers.Serializer):
 
     def validate(self, attrs):
         if attrs["source"] in ("linux.system", "linux.app"):
+            signal = (
+                attrs["source"] == "linux.app"
+                and attrs["event_type"] == "app.sql_signal"
+            )
             attrs.update(
                 message=attrs["source"] + " " + attrs["severity"] + " entry",
-                event_type=attrs["source"] + ".entry",
+                event_type="app.sql_signal" if signal else attrs["source"] + ".entry",
                 attributes={"time_basis": "collector"},
             )
         return attrs
@@ -82,7 +86,15 @@ class Search(serializers.Serializer):
     agent_id = serializers.UUIDField(required=False)
     severity = serializers.ChoiceField(choices=SEVERITIES, required=False)
     source = serializers.ChoiceField(
-        choices=["fixture", "linux.auth", "linux.system", "linux.app", "linux.network"],
+        choices=[
+            "fixture",
+            "linux.auth",
+            "linux.system",
+            "linux.app",
+            "linux.network",
+            "linux.health",
+            "inventory",
+        ],
         required=False,
     )
     q = serializers.CharField(max_length=128, required=False)
