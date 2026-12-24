@@ -153,3 +153,23 @@ ruff format --check scripts/ops_browser.py
 ```
 
 All 22 frontend tests and five browser checks passed. ESLint reported eight existing warnings and no errors. Vite warned about stale Browserslist data. An early browser pass timed out on the profile label. The selector now has an explicit accessible name and the test uses its combobox role. The first layout check reached the desktop sign-out control at mobile width, where it is hidden. The repeat opened mobile navigation first. Screens at 360, 520, 720, 865, 1090 and 1360 px fit in both themes after removing duplicate mobile controls. A separate check covered keyboard tab navigation, all five results views at 360 px and mobile switching between import and review. Browser evidence was from the isolated VM fixture only.
+
+## Native dashboard and cleanup verification · 24 December 2026
+
+The frontend and Django source trees on `main` at `e2b3c83` matched the expanded checkout at `f3ccf89`. Commit `6074807` removes the old launchers, Docker stack, Go agent, Spring backend and unused frontend files. The active Python agent, API, ML code and native OpenSearch templates are unchanged. The TypeScript import graph and a production Vite build both excluded the removed UI modules.
+
+For a new installation use the [current quick start](../../README.md#quick-start). Earlier entries describe the worktrees and ports used at the time. The default dashboard is now [127.0.0.1:5187](http://127.0.0.1:5187/) and its API target is `127.0.0.1:18014`. A new clone does not contain the operator's private launcher, data or account.
+
+Checks ran on Linux Mint with Python 3.12, PostgreSQL 16, Node 24 and npm 11. PostgreSQL used an isolated temporary Unix socket and an empty test database.
+
+| Check | Result |
+| --- | --- |
+| `python services/django/manage.py check` and `python services/django/manage.py makemigrations --check --dry-run` | Passed with no schema drift |
+| `python services/django/manage.py migrate --noinput` and `python services/django/manage.py migrate --check` | 38 migrations applied to the empty database, none pending |
+| `python -m unittest discover -s tests` and `(cd services/django && python manage.py test --noinput)` | 36 agent tests and 99 Django tests passed |
+| `ruff check scripts` | Passed |
+| Clean clone in `frontend/` with `npm ci --ignore-scripts --no-audit --no-fund --offline` | Installed 315 packages from the local npm cache |
+| `npm test && npm run typecheck && npm run lint && npm run build` | 23 tests passed, typecheck and lint passed, both route bundles built. Browserslist reported stale browser data. |
+| Isolated Brave session using Playwright with Vite on 5197 and Django on 18024 | Verified proxy forwarding, occupied-port refusal, signup, workspace grant, sign-in redirect, Host & Network with no enrolled host and Assessment Lab with an empty workspace. Both pages rendered at desktop and mobile widths. |
+
+This check used a disposable account and no collector, search cluster or model service. It did not exercise live network changes or the optional inference pipeline.
