@@ -22,7 +22,7 @@ def exercise(page, state, identity, mail, workspace):
         page.get_by_text(text, exact=True).first.wait_for()
 
     def network(path):
-        response = page.request.get("http://127.0.0.1:5173/api/v1/network/" + path)
+        response = page.request.get("/api/v1/network/" + path)
         assert response.ok
         return response.json()
 

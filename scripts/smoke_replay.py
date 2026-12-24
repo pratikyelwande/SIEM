@@ -27,9 +27,11 @@ with tempfile.TemporaryDirectory() as directory, sync_playwright() as pw:
     browser = pw.chromium.launch(
         executable_path=shutil.which("chromium"), headless=True
     )
-    page = browser.new_page()
+    page = browser.new_page(
+        base_url=f"http://127.0.0.1:{int(os.getenv('SIEM_UI_PORT', '5187'))}"
+    )
     page.set_default_timeout(60000)
-    page.goto("http://127.0.0.1:5173/agents")
+    page.goto("/agents")
 
     def click(name, role="button"):
         page.get_by_role(role, name=name, exact=True).click()
@@ -82,7 +84,7 @@ with tempfile.TemporaryDirectory() as directory, sync_playwright() as pw:
         [
             *agent,
             "--enroll",
-            f"http://127.0.0.1:{int(os.getenv('SIEM_DJANGO_PORT', '8000'))}",
+            f"http://127.0.0.1:{int(os.getenv('SIEM_DJANGO_PORT', '18014'))}",
         ],
         input=token + "\n",
         text=True,

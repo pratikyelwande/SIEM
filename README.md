@@ -38,12 +38,12 @@ An operator can follow a service change from the two reports that established it
 
 ## Quick start
 
-Use a disposable Linux development environment with Git, CPython 3.12 and venv, Node.js 24, npm 11 and PostgreSQL 16. Use the native v3 services on `main`. The historical launchers and Java, Go and Docker components are retained for reference. The core dashboard needs no GPU, hosted AI account or container runtime.
+Use a disposable Linux development environment with Git, CPython 3.12 and venv, Node.js 24, npm 11 and PostgreSQL 16. The default branch includes Host & Network and Assessment Lab. The dashboard runs natively with Django, PostgreSQL and Vite. You can leave search, inference, collectors and workers stopped for the first sign-in.
 
 ### 1. Prepare the database and API
 
 ```bash
-git clone --branch main https://github.com/pratikyelwande/SIEM.git
+git clone https://github.com/pratikyelwande/SIEM.git
 cd SIEM
 python3.12 -m venv .venv
 source .venv/bin/activate
@@ -70,7 +70,7 @@ Check that the plan targets the new development database before applying it.
 
 ```bash
 python services/django/manage.py migrate
-python services/django/manage.py runserver 127.0.0.1:8000
+python services/django/manage.py runserver 127.0.0.1:18014
 ```
 
 ### 2. Start the console
@@ -83,7 +83,9 @@ npm ci --ignore-scripts
 npm run dev
 ```
 
-Open [http://127.0.0.1:5173](http://127.0.0.1:5173) and create an account. Vite proxies `/api` to Django. Keep both development servers on loopback and use the same browser hostname throughout.
+Open [the dashboard](http://127.0.0.1:5187/) and create an account. Vite proxies `/api` to Django on `127.0.0.1:18014`. If port 5187 is busy, Vite stops instead of picking a different URL. Check which checkout is running or [choose a separate pair of ports](docs/native.md#accounts-and-registry).
+
+After signing in, open [Host & Network](http://127.0.0.1:5187/host) and [Assessment Lab](http://127.0.0.1:5187/assessment) from the sidebar. A fresh database has no enrolled host, imported reports or workspace memberships. These pages show their empty states until you configure access and supply data.
 
 ### 3. Grant workspace access and start monitoring
 
@@ -97,7 +99,7 @@ python services/django/manage.py grant_access operator@example.org Lab admin
 python services/django/manage.py monitor_ops --watch
 ```
 
-Reload the console and select **Lab**. Use the `analyst` role for a reviewer. These commands start the application and monitoring worker. Endpoint collectors, search indexing and private model services each have separate setup.
+Reload the console and select **Lab**. The Assessment Lab workspace selector and **Port review** are available to its administrator. Use the `analyst` role for a reviewer. These commands start the application and monitoring worker. Endpoint collectors, search indexing and private model services each have separate setup.
 
 ## Try the demo
 
@@ -145,7 +147,7 @@ python -m python_agent --state "$STATE" --identity
 Register the displayed UUID under **Agents** and transfer the issued credential privately. Enter it only at the hidden prompt. The following loopback URL assumes the endpoint and API share the machine.
 
 ```bash
-python -m python_agent --state "$STATE" --enroll http://127.0.0.1:8000
+python -m python_agent --state "$STATE" --enroll http://127.0.0.1:18014
 python -m python_agent --state "$STATE" --fixture tests/fixtures/auth.jsonl
 ```
 

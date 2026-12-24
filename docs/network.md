@@ -24,7 +24,7 @@ Restart Django with the same settings and open **Network**. Use `--state DIRECTO
 - Choose **lab0 · Fixture** for the test agent. The original and current MAC, IPv4 address and public IPv4 differ. The IPv6 lookup failed. The earlier complete capture has zero observed traffic. The later capture contains five flow summaries and two dropped packets. Filtering for TCP leaves three rows. Hop 2 has no reply.
 - Open **Alerts → View evidence → View identity change** to inspect the two event IDs and before/after values. An authorized admin can select the latest snapshot as the active baseline. Confirming this records the actor, time and previous selection. The original snapshot stays intact. No interface configuration changes.
 - Analysts see address families, link state, timestamps, counts and RTT. MACs, gateway and endpoint addresses, route destinations and hop addresses are masked on the server. Ports and baseline actor IDs are withheld. Workspace membership is required even for masked reads.
-- The fixture-only browser check uses `SIEM_DISPOSABLE_TEST=yes SIEM_NETWORK_TEST=yes python scripts/smoke_replay.py` with Vite on loopback port 5173, Django on the configured `SIEM_DJANGO_PORT`, Playwright and Chromium. It creates a new test user and workspace, changes that user's membership to analyst and signs out. Keep polling workers stopped during the test.
+- The fixture-only browser check uses `SIEM_DISPOSABLE_TEST=yes SIEM_NETWORK_TEST=yes python scripts/smoke_replay.py` with Vite on loopback port 5187, Django on the configured `SIEM_DJANGO_PORT`, Playwright and Chromium. It creates a new test user and workspace, changes that user's membership to analyst and signs out. Keep polling workers stopped during the test.
 
 ## Read-only Linux inventory
 

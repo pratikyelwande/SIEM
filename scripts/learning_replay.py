@@ -20,7 +20,7 @@ def manage(*args):
 workspace, name, _ = manage("learning_demo").split()
 email = "training-" + secrets.token_hex(6) + "@example.org"
 password = secrets.token_hex(12) + "A1!"
-base = "http://127.0.0.1:5173"
+base = f"http://127.0.0.1:{int(os.getenv('SIEM_UI_PORT', '5187'))}"
 path = f"{base}/api/v1/workspaces/{workspace}/learning/logistic/"
 with sync_playwright() as pw:
     browser = pw.chromium.launch(

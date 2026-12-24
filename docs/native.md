@@ -1,6 +1,6 @@
 # Native Linux developer runbook
 
-Start with the [v3 quick start on main](../README.md#quick-start). The old Express launchers, Java, MongoDB, Go and Docker directories are historical. Do not run them. This is a local development configuration. Bind only to loopback and use synthetic inputs until you have approved storage, retention and access controls.
+Start with the [v3 quick start on main](../README.md#quick-start). This is a local development configuration. Bind only to loopback and use synthetic inputs until you have approved storage, retention and access controls.
 
 ## Accounts and registry
 
@@ -18,14 +18,21 @@ python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r services/django/requirements.txt
 export PGHOST=127.0.0.1 PGPORT=5432 PGUSER=siem PGDATABASE=siem
-export SIEM_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(64))')"
+umask 077
+mkdir -p .local
+if [ ! -e .local/django-secret ]; then
+  python -c 'import secrets; print(secrets.token_urlsafe(64))' > .local/django-secret
+fi
+export SIEM_SECRET_KEY="$(cat .local/django-secret)"
 python services/django/manage.py check
 python services/django/manage.py migrate --plan
 python services/django/manage.py migrate
-python services/django/manage.py runserver 127.0.0.1:8000
+python services/django/manage.py runserver 127.0.0.1:18014
 ```
 
-In another terminal run `cd frontend && npm ci --ignore-scripts && npm run dev`. Use http://127.0.0.1:5173 and keep the same hostname. Vite proxies /api to Django with the original Host header. The browser uses same-origin session cookies. If port 8000 is busy, use another loopback port in runserver and export the matching SIEM_DJANGO_PORT in both the Vite and smoke-test shells. Set SIEM_HTTPS=1 for secure cookies under HTTPS. Do not expose either dev server to a public network.
+In another terminal run `cd frontend && npm ci --ignore-scripts && npm run dev`. Open [http://127.0.0.1:5187/](http://127.0.0.1:5187/). Vite forwards `/api` to Django on loopback port 18014 with the original Host header. Use one hostname for same-origin session cookies. Set `SIEM_HTTPS=1` for secure cookies under HTTPS. Keep both development servers on loopback.
+
+Vite exits if its port is occupied. Check `ss -ltnp '( sport = :5187 or sport = :18014 )'` before assuming the browser is showing your checkout. For a second clone, use a separate database and browser profile. Start Django with `python services/django/manage.py runserver 127.0.0.1:18024` and run `SIEM_UI_PORT=5197 SIEM_DJANGO_PORT=18024 npm run dev` from its frontend directory. Open `http://127.0.0.1:5197/` and export those same two port variables in any replay shell. Cookies for the same host can be shared across ports.
 
 Create an account on the sign-in page. A trusted local operator with the same database environment grants a role after independently verifying the account owner. Replace the illustrative address and workspace.
 
@@ -38,7 +45,7 @@ Reload after access changes. No users inherit access from signup. Admins can reg
 
 ## Phase 11 workspace UI
 
-Open http://127.0.0.1:5173/ on the same machine after starting Vite and Django. Sign in or create an account, then follow the membership grant instructions above. The signed-in home page is Overview. If you start at /agents or another protected page, sign-in returns you to the requested page. The dashboard uses PostgreSQL and requires neither an active model nor a search server. Event search needs OpenSearch and indexing. AI and training actions retain their separate prerequisites.
+Open http://127.0.0.1:5187/ on the same machine after starting Vite and Django. Sign in or create an account, then follow the membership grant instructions above. The signed-in home page is Overview. If you start at /agents or another protected page, sign-in returns you to the requested page. The dashboard uses PostgreSQL and requires neither an active model nor a search server. Event search needs OpenSearch and indexing. AI and training actions retain their separate prerequisites.
 
 - Select a workspace and 24 hours or 7 days. The URL retains those choices. The chart includes the current partial UTC hour or day. Event counts use Django receipt time, including pending and failed indexing. Alert counts use alert creation time. A fixture notice covers synthetic workspaces, fixture receipts, incidents and scoring jobs. Select Events or Alerts and use Left, Right, Home or End on the bars. The five most recent alerts link to evidence.
 - Active agents have an unrevoked key and a check-in within three minutes. Unseen agents have never checked in. Open incidents include investigations across all time. Scoring jobs include pending and running work, completed jobs and failures. Active triage models count approved versions per family. Neither quantity verifies inference service availability. The existing registry, search and review pages can include other authorized workspaces.
@@ -93,7 +100,7 @@ python -m python_agent --identity
 Enter that UUID and name in **Agents** as a workspace admin. Transfer the issued token privately. Run the next command on the endpoint and paste the token into the hidden prompt. Never put it in shell arguments. For remote deployments use only trusted HTTPS with a verified certificate. The example assumes same-host development.
 
 ```sh
-python -m python_agent --enroll http://127.0.0.1:8000
+python -m python_agent --enroll http://127.0.0.1:18014
 python -m python_agent --fixture tests/fixtures/auth.jsonl
 ```
 
@@ -223,22 +230,7 @@ Follow the [managed training guide](learning.md) for PostgreSQL migration, the p
 
 ## Phase 12 operator workflow
 
-Phase 12 is included in `main`. The private transfer steps below apply only to the original incremental bundle based on `d410b20`. Skip to [local development](#local-development) for a normal clone. Never replace a dirty checkout. Keep the existing laptop state and production databases separate. The core needs CPython 3.12, PostgreSQL 16, Node 24 and npm 11. There are no new runtime packages for Phase 12. The old launch scripts do not start this architecture.
-
-### Private transfer to Jarvis
-
-If receiving the private incremental bundle from the cloud checkout, inspect `git status -sb`, `git log -3 --oneline` and `git worktree list` on Jarvis first. In a repository containing the verified base object, set `BUNDLE` to the securely transferred bundle. Check the base, bundle and branch tip without merging. If the destination branch or directory exists, inspect it before going further. These instructions use a fresh working directory.
-
-```sh
-git rev-parse --verify 'd410b20^{commit}'
-git bundle verify "$BUNDLE"
-git bundle list-heads "$BUNDLE"
-git fetch "$BUNDLE" refs/heads/feat/phase-12-network-visibility:refs/heads/feat/phase-12-network-visibility
-git worktree add ../siem-phase12 feat/phase-12-network-visibility
-cd ../siem-phase12
-git status -sb
-git merge-base --is-ancestor d410b20 HEAD
-```
+Phase 12 is included in `main`. Keep existing agent state and production databases separate from disposable tests.
 
 ### Local development
 
@@ -258,7 +250,7 @@ python services/django/manage.py migrate --check
 python services/django/manage.py runserver 127.0.0.1:18012
 ```
 
-In the frontend shell use `cd frontend && npm ci --ignore-scripts && npm run dev -- --host 127.0.0.1 --strictPort`. Use http://127.0.0.1:5173 and create an account. Grant the verified operator admin access locally. Set a new private directory in `STATE`. Run `python -m python_agent --state "$STATE" --identity`. Register the UUID under Agents. Then run `python -m python_agent --state "$STATE" --enroll http://127.0.0.1:18012` and enter the credential privately. Use that state for all subsequent commands.
+In the frontend shell use `cd frontend && npm ci --ignore-scripts && npm run dev -- --host 127.0.0.1 --strictPort`. Use http://127.0.0.1:5187 and create an account. Grant the verified operator admin access locally. Set a new private directory in `STATE`. Run `python -m python_agent --state "$STATE" --identity`. Register the UUID under Agents. Then run `python -m python_agent --state "$STATE" --enroll http://127.0.0.1:18012` and enter the credential privately. Use that state for all subsequent commands.
 
 ### Acceptance sequence
 
@@ -280,7 +272,7 @@ Inspect [network retention](network.md#phase-12e--findings-and-retention) before
 
 ## Network operations operator runbook
 
-The network operations workflow is included in `main`. For a fresh clone, follow [Accounts and registry](#accounts-and-registry). The Jarvis examples describe the existing `feat/siem-network-ops-v1` worktree and its private launchers. Keep previous agent state and existing services intact. On Jarvis, the isolated development stack uses its own PostgreSQL 16 Unix socket (`15445`, database `ops_dev`, role `ops_app`), Django on `127.0.0.1:18014`, Vite on `127.0.0.1:5187`, the bounded background worker (`monitor_ops --watch`), and optional OpenSearch on `127.0.0.1:19214`.
+A normal clone of `main` includes this workflow. Follow [Accounts and registry](#accounts-and-registry) and sign in at [the dashboard](http://127.0.0.1:5187/). Both routes use the same Django session. A clone contains the application code. Accounts, agent identities, reports and local launchers stay private to each installation.
 
 ### Configuration and migrations
 
@@ -290,23 +282,18 @@ The network operations workflow is included in `main`. For a fresh clone, follow
 
 ### Startup and worker commands
 
-On Jarvis the local launcher manages separate transient user services. Start the minimum set explicitly. The no-argument start also launches search and private inference in the current installation. These private launchers and credentials stay outside Git. Use the setup steps at the top of this guide on other machines.
+For a fresh clone use the two servers in [Accounts and registry](#accounts-and-registry). To process monitoring jobs, run `python services/django/manage.py monitor_ops --watch` in a separate terminal with the same backend environment.
+
+The existing Jarvis installation has a private, untracked launcher. From its checkout root, start only the dashboard services with the following commands.
 
 ```sh
-cd ~/Downloads/SIEM-network-ops
-.local/ops start pg web ui worker
+.local/ops start pg web ui
 .local/manage check
 .local/manage migrate --check
 .local/ops status
-.local/ops start search   # optional: loopback OpenSearch (-Xms256m -Xmx256m)
-.local/ops stop search    # stop search when indexed flows/events are not needed
 ```
 
-Equivalently, run the background worker directly outside web requests:
-
-```sh
-python services/django/manage.py monitor_ops --watch
-```
+The launcher uses transient user services, a private PostgreSQL 16 socket on port 15445, Django on 18014 and Vite on 5187. Stop these services before moving the directory. After a move, verify the PostgreSQL executable and socket path against the current checkout. The launcher can pass `-k "$PGHOST"` to PostgreSQL when `PGHOST` is the absolute path of the private socket directory. Keep the original data directory and enrolled agent state.
 
 ### Review ports by IP
 
@@ -335,7 +322,6 @@ Open [Host & Network](http://127.0.0.1:5187/host) in a separate browser profile 
 To submit a new read-only observation on this workstation, use the existing Jarvis state. Set `IFACE` to the exact link shown in the UI. Run once before and again during the window after any independently authorized local work. Health samples alone do not update identity history.
 
 ```sh
-cd ~/Downloads/SIEM-network-ops
 .venv/bin/python -m python_agent.network --state .local/jarvis --interface "${IFACE:?Select the local interface}"
 ```
 
@@ -370,7 +356,7 @@ Local scheduling (`python -m python_agent.schedule`) and immediate simulator app
 
 ```sh
 # Read-only Jarvis interface comparison against ip/nmcli (egress disabled)
-SIEM_VERIFY_HOST=yes SIEM_TEST_LOGIN=.local/login.txt IFACE="$IFACE" python scripts/verify_ops_host.py
+SIEM_VERIFY_HOST=yes SIEM_UI_PORT=5187 SIEM_TEST_LOGIN=.local/login.txt IFACE="$IFACE" python scripts/verify_ops_host.py
 
 # Disposable end-to-end Playwright suite (enable optional flags as needed)
 SIEM_DISPOSABLE_TEST=yes SIEM_TEST_LOGIN=.local/login.txt SIEM_UI_PORT=5187 python scripts/ops_browser.py
@@ -379,7 +365,7 @@ SIEM_DISPOSABLE_TEST=yes SIEM_TEST_LOGIN=.local/login.txt SIEM_UI_PORT=5187 pyth
 # Backup and full-table hash verification into a fresh isolated restore database
 SIEM_DISPOSABLE_TEST=yes bash scripts/check_ops_restore.sh
 
-# Search-on latency/memory rehearsal (starts and stops siemops-search automatically)
+# Jarvis only. The private rehearsal starts and stops siemops-search.
 .local/search-test
 ```
 

@@ -22,7 +22,7 @@ python services/django/manage.py migrate --noinput
 
 ```sh
 "$SIEM_TRAINING_PYTHON" -m services.ai
-python services/django/manage.py runserver 127.0.0.1:8000
+python services/django/manage.py runserver 127.0.0.1:18014
 python services/django/manage.py train_models --watch
 ```
 
@@ -36,7 +36,7 @@ Use a disposable local database. Sign up through the normal UI. Run `python serv
 2. Select **Queue evaluation**. If no worker is watching, run `python services/django/manage.py train_models`. It handles one due or queued job. The dashboard refreshes every six seconds. A passing result is a candidate only.
 3. Inspect the manifest, split sizes, drift, loss and metrics. Confirm the workspace, family and version before choosing **Approve candidate**. After a successful private reload check, Django records the promotion. Test the active model and reload the page.
 4. Run `python services/django/manage.py learning_demo --extend "$WORKSPACE_ID"` to append 20 generated examples to this demo. Repeat the evaluation. Check the two models against the same held-out rows. Approve the second passing model, test it, then choose **Roll back**. Check that the original version and its score return. Rolling back the first deployment removes its active pin.
-5. For a scripted replay, use an otherwise empty disposable database and store, Vite at port 5173, Django, private inference, Playwright and Chromium. Stop competing training workers. Run `SIEM_DISPOSABLE_TEST=yes python scripts/learning_replay.py` with a Playwright interpreter and the Django interpreter first on the child process PATH. The script creates a new synthetic workspace, automates confirmations there, and leaves its test records in the disposable database.
+5. For a scripted replay, use an otherwise empty disposable database and store, Vite at port 5187, Django, private inference, Playwright and Chromium. Stop competing training workers. Run `SIEM_DISPOSABLE_TEST=yes python scripts/learning_replay.py` with a Playwright interpreter and the Django interpreter first on the child process PATH. The script creates a new synthetic workspace, automates confirmations there, and leaves its test records in the disposable database.
 
 Synthetic data deliberately separates classes. The simple fixture tests workflow mechanics. Never report these scores as measured security accuracy. Demo workspaces cannot score actual incidents. Public CVEs, benchmark examples and Phase 9 identity fixtures never enter the local review pipeline.
 

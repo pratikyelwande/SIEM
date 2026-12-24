@@ -1,8 +1,0 @@
-targets:
-  - "192.168.1.10"
-  - "192.168.1.20"
-
-scan:
-  ports: "1-1024"
-  method: "tcp"
-  interval_seconds: 60

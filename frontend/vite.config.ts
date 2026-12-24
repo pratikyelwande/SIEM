@@ -1,28 +1,29 @@
-import { defineConfig } from "vite";
+import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react-swc";
-import path from "path";
-import { componentTagger } from "lovable-tagger";
+import { defineConfig } from "vite";
 
-const apiPort = Number(process.env.SIEM_DJANGO_PORT ?? 8000);
-if (!Number.isInteger(apiPort) || apiPort < 1 || apiPort > 65535) {
-  throw new Error("Invalid SIEM_DJANGO_PORT");
+function port(name: string, fallback: number) {
+  const value = Number(process.env[name] ?? fallback);
+  if (!Number.isInteger(value) || value < 1 || value > 65535) {
+    throw new Error(`Invalid ${name}`);
+  }
+  return value;
 }
 
-// https://vitejs.dev/config/
-export default defineConfig(({ mode }) => ({
+export default defineConfig(() => ({
   server: {
     host: "127.0.0.1",
-    proxy: { "/api": { target: `http://127.0.0.1:${apiPort}`, changeOrigin: false } },
-    port: 5173,
-  },
-  plugins: [
-    react(),
-    mode === 'development' &&
-    componentTagger(),
-  ].filter(Boolean),
-  resolve: {
-    alias: {
-      "@": path.resolve(__dirname, "./src"),
+    port: port("SIEM_UI_PORT", 5187),
+    strictPort: true,
+    proxy: {
+      "/api": {
+        target: `http://127.0.0.1:${port("SIEM_DJANGO_PORT", 18014)}`,
+        changeOrigin: false,
+      },
     },
+  },
+  plugins: [react()],
+  resolve: {
+    alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },
 }));

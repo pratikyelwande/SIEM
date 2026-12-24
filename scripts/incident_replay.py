@@ -44,7 +44,7 @@ def benchmark(path):
 
 def exercise(page, state, agent, identity):
     def get(path):
-        result = page.request.get("http://127.0.0.1:5173/api/v1/" + path)
+        result = page.request.get("/api/v1/" + path)
         if not result.ok:
             raise RuntimeError(f"Unexpected status {result.status} on {path}")
         return result.json()

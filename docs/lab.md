@@ -9,7 +9,7 @@ For **one in-memory cycle**, select **Simulate MAC now** on the chosen host or a
 Closing the dialog leaves the request pending. Reopen it to confirm or cancel. After the test, check **Restoration verified** and the three simulated readings. **All tests and history** opens the full list, including expired or failed attempts.
 
 ```sh
-cd ~/Downloads/SIEM-network-ops
+# Run from the root of the enrolled fixture checkout.
 export STATE="$PWD/.local/vm"  # Only for the enrolled disposable VM fixture
 .venv/bin/python -m python_agent.lab --state "$STATE" --request "${REQUEST:?Set the matching request UUID}" --simulate-once
 ```

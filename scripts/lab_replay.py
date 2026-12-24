@@ -18,7 +18,7 @@ def exercise(page, state, identity, mail, workspace):
     page.get_by_label("I understand the risks", exact=False).check()
     submit.click()
     page.get_by_text("Awaiting local approval", exact=True).wait_for()
-    base = f"http://127.0.0.1:5173/api/v1/network/agents/{identity}/changes/"
+    base = f"/api/v1/network/agents/{identity}/changes/"
     (row,) = page.request.get(base).json()["results"]
     if (
         row["backend"] != "simulator"

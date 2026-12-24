@@ -91,7 +91,7 @@ The database retains public citations, feed metadata, approved review history an
 
 ## Browser regression
 
-Run only on an isolated test database with Vite on loopback port 5173 and Django on the configured `SIEM_DJANGO_PORT`. Use a Python interpreter containing Playwright and Chromium with the Django environment on PATH.
+Run only on an isolated test database with Vite on loopback port 5187 and Django on the configured `SIEM_DJANGO_PORT`. Use a Python interpreter containing Playwright and Chromium with the Django environment on PATH.
 
 ```sh
 SIEM_DISPOSABLE_TEST=yes SIEM_ADVISORY_TEST=only python scripts/smoke_replay.py
